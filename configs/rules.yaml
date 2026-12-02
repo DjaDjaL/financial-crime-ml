@@ -1,0 +1,5 @@
+fan_out: {window_hours: 24, min_new_counterparties: 10}
+fan_in: {window_hours: 24, min_senders: 10}
+rapid_pass_through: {window_hours: 48, amount_tolerance: 0.1}
+short_cycle: {max_length: 4}
+structuring: {threshold: 10000, margin: 0.1, min_count: 3}

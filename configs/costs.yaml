@@ -1,0 +1,6 @@
+# Explicit, assumed unit costs (EUR). Sensitivity: x0.5 and x2.
+missed_fraud: amount          # full transaction amount, no recovery assumed
+review: 5.0
+false_block_fixed: 20.0
+false_block_share_of_amount: 0.0
+daily_review_capacity_share: 0.01

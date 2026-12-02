@@ -1,0 +1,23 @@
+# data never versioned
+data/*
+!data/README.md
+!data/fake_internal/
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.env
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+# notebooks / outputs
+.ipynb_checkpoints/
+mlruns/
+reports/figures/*.png
+# secrets
+*.pem
+secrets*.yaml
+kaggle.json
+.env.*
+!.env.example

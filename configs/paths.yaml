@@ -1,0 +1,11 @@
+raw: data/raw
+interim: data/interim
+processed: data/processed
+mlflow_uri: mlruns
+ibm_aml:
+  transactions: data/raw/ibm_aml/HI-Small_Trans.csv
+  patterns: data/raw/ibm_aml/HI-Small_Patterns.txt
+ieee:
+  transactions: data/raw/ieee/train_transaction.csv
+  identity: data/raw/ieee/train_identity.csv
+fatf_dir: data/raw/fatf

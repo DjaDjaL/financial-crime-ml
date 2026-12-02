@@ -1,0 +1,5 @@
+# Frozen temporal split (fill after EDA). Units: days since first TransactionDT.
+train: [0, 120]
+valid: [127, 150]
+test: [157, 182]
+gap_days: 7
