@@ -1,0 +1,60 @@
+
+=== 1. Raw files ==========================================================
+train_transaction.csv: 683 MB, sha256 = 3a5c83ab6b3cc13dcabe5ffa9f522307fd5f7f7b6e6f6a60c32284ca6283d642
+train_identity.csv: 27 MB, sha256 = b63c725d8377be90a995268d97f347c17d456b95db45807adcf9f59cd603c37c
+transactions: 590,540 rows x 394 columns | identity: 144,233 rows x 41
+fraud: 20,663 transactions (3.50 %)
+file sorted by TransactionDT: True (no code relies on it)
+clean table: 590,540 rows x 446 columns, 1,312 MB
+
+=== 2. Identity join (left join, every transaction kept) ==================
+with identity    :   144,233 rows (24.42 %), fraud rate 7.85 %
+without identity :   446,307 rows (75.58 %), fraud rate 2.09 %
+
+=== 3. Time ===============================================================
+day range: 1 to 182 (182 distinct days)
+  30-day period 1: 134,339 rows, fraud 2.53 %
+  30-day period 2:  89,399 rows, fraud 4.00 %
+  30-day period 3:  92,189 rows, fraud 4.04 %
+  30-day period 4:  98,615 rows, fraud 3.95 %
+  30-day period 5:  83,571 rows, fraud 3.41 %
+  30-day period 6:  92,427 rows, fraud 3.48 %
+
+=== 4. Cleaning checks ====================================================
+card6 after merging rare levels: {'debit': 439938, 'credit': 148986, nan: 1571, 'other': 45}
+amounts with > 2 decimals: 10.49 % of rows; fraud rate 11.72 % vs 2.54 % otherwise
+amount: min 0.251, median 68.77, max 31,937.39
+missing card1         : 0.00 %
+missing addr1         : 11.13 %
+missing D1            : 0.21 %
+missing P_emaildomain : 15.99 %
+missing DeviceInfo    : 79.91 %
+top e-mail providers: {'gmail': 228851, 'yahoo': 102909, 'missing': 94456, 'hotmail': 46005, 'anonymous': 36998, 'aol': 28289}
+
+=== 5. Approximate customer id (uid = card1 + addr1 + D1n) ================
+distinct uid: 217,850 (card1 alone: 13,553)
+transactions per uid: median 1, 90th pct 6, max 1,414; uids seen once: 57.48 %
+rows with a partial uid (addr1 or D1 missing): 11.31 %
+largest uids (often partial ones that merge several holders):
+  15775_330_129: 1,414 rows
+  9500_126_-85: 446 rows
+  8900_231_-60: 232 rows
+  8528_387_-159: 215 rows
+  12616_NA_-491: 211 rows
+(a) uids with >= 2 rows and an e-mail: 69.29 % keep ONE e-mail provider
+(c) share of frauds whose uid already had an earlier fraud: 60.72 %
+    fraud rate of rows AFTER a first fraud of their uid: 44.67 % (28,088 rows) vs 1.44 % otherwise
+    same, complete uids only: 66.04 %
+
+=== 6. Temporal split (configs/split.yaml) ================================
+train days (1, 120), valid days (124, 150), test days (154, 182), min buffer 3 days
+train  :  414,542 rows, fraud 3.52 %, days 1-120
+valid  :   74,657 rows, fraud 3.40 %, days 124-150
+test   :   82,325 rows, fraud 3.48 %, days 154-182
+unused :   19,016 rows, fraud 3.46 %, days [121, 122, 123, 151, 152, 153]
+valid: 46.00 % of rows from a uid seen in train (fraud 2.22 % known vs 4.40 % new); card1 seen in train: 98.87 %
+test: 33.34 % of rows from a uid seen in train (fraud 1.67 % known vs 4.39 % new); card1 seen in train: 98.60 %
+
+=== 7. Output =============================================================
+written data/interim/ieee_clean.parquet: 90 MB, 590,540 rows, 446 columns
+pandas 3.1.2; run time 35 s

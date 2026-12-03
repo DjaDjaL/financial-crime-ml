@@ -1,5 +1,23 @@
-# Frozen temporal split (fill after EDA). Units: days since first TransactionDT.
-train: [0, 120]
-valid: [127, 150]
-test: [157, 182]
-gap_days: 7
+# Frozen temporal split for project 2A (IEEE-CIS card fraud).
+# Fixed on 2026-12-03 after the data exploration of 2026-12-02 and the prototype run. Do not tune it on test results.
+#
+# Unit: ABSOLUTE day index = TransactionDT // 86400.
+#   TransactionDT is a number of seconds from a hidden reference date; the training file covers days 1 to 182.
+#   We use the absolute index (not "day minus the first day of the file") so that a transaction gets the same
+#   day number whether it is processed in the full file or alone in a scoring batch (no train/serve skew).
+#
+# Ranges are INCLUSIVE on both ends: [first_day, last_day].
+#   train  = days   1-120 (about 4 months)
+#   valid  = days 124-150 (about 1 month): early stopping, calibration, threshold choice
+#   test   = days 154-182 (the last month): touched once per model, for the final numbers
+#   Days 121-123 and 151-153 are BUFFERS: their rows belong to no block and are not used for fitting or scoring.
+#
+# Why a buffer: Vesta labels a reported chargeback as fraud AND the later transactions linked to the same account,
+# e-mail or billing address. Labels therefore "spill" forward in time, and in real life chargebacks arrive with a delay.
+# The buffer removes the closest spill-overs and mimics that delay. It does NOT remove the whole effect (spill-overs can
+# last much longer than 3 days): this is why every result is also reported on customers never seen in train.
+# Same values as the prototype (p2a_01_baseline), so the new numbers are directly comparable with the old ones.
+train: [1, 120]
+valid: [124, 150]
+test: [154, 182]
+min_gap_days: 3
