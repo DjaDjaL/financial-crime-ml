@@ -1,0 +1,11 @@
+alerts train / val / test: 947 281 289
+positives train / val / test: 143 49 40
+
+--- test (days 9-10), base rate of alerts: 0.1384
+random order                     PR-AUC=0.186  precision@50/day=0.130
+number of rules (baseline)       PR-AUC=0.571  precision@50/day=0.250
+logistic regression              PR-AUC=0.657  precision@50/day=0.310
+gradient boosting                PR-AUC=0.516  precision@50/day=0.280
+gradient boosting without ACH    PR-AUC=0.537  precision@50/day=0.290
+
+below-the-threshold sample: n=189, true cases found=12 

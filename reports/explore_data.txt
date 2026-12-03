@@ -1,0 +1,598 @@
+
+===== IBM HI-Small (transactions) =====
+rows, columns: (5078345, 12)
+columns and types: {'Timestamp': 'String', 'From Bank': 'Int64', 'From Account': 'String', 'To Bank': 'Int64', 'To Account': 'String', 'Amount Received': 'Float64', 'Receiving Currency': 'String', 'Amount Paid': 'Float64', 'Payment Currency': 'String', 'Payment Format': 'String', 'Is Laundering': 'Int64', 'ts': "Datetime(time_unit='us', time_zone=None)"}
+shape: (5, 12)
+┌────────────┬──────┬───────────┬─────────┬───────────┬───────────┬───────────┬───────────┬───────────┬───────────┬───────────┬───────────┐
+│ Timestamp  ┆ From ┆ From      ┆ To Bank ┆ To        ┆ Amount    ┆ Receiving ┆ Amount    ┆ Payment   ┆ Payment   ┆ Is Launde ┆ ts        │
+│ ---        ┆ Bank ┆ Account   ┆ ---     ┆ Account   ┆ Received  ┆ Currency  ┆ Paid      ┆ Currency  ┆ Format    ┆ ring      ┆ ---       │
+│ str        ┆ ---  ┆ ---       ┆ i64     ┆ ---       ┆ ---       ┆ ---       ┆ ---       ┆ ---       ┆ ---       ┆ ---       ┆ datetime[ │
+│            ┆ i64  ┆ str       ┆         ┆ str       ┆ f64       ┆ str       ┆ f64       ┆ str       ┆ str       ┆ i64       ┆ μs]       │
+╞════════════╪══════╪═══════════╪═════════╪═══════════╪═══════════╪═══════════╪═══════════╪═══════════╪═══════════╪═══════════╪═══════════╡
+│ 2022/09/01 ┆ 10   ┆ 8000EBD30 ┆ 10      ┆ 8000EBD30 ┆ 3697.34   ┆ US Dollar ┆ 3697.34   ┆ US Dollar ┆ Reinvestm ┆ 0         ┆ 2022-09-0 │
+│ 00:20      ┆      ┆           ┆         ┆           ┆           ┆           ┆           ┆           ┆ ent       ┆           ┆ 1         │
+│            ┆      ┆           ┆         ┆           ┆           ┆           ┆           ┆           ┆           ┆           ┆ 00:20:00  │
+│ 2022/09/01 ┆ 3208 ┆ 8000F4580 ┆ 1       ┆ 8000F5340 ┆ 0.01      ┆ US Dollar ┆ 0.01      ┆ US Dollar ┆ Cheque    ┆ 0         ┆ 2022-09-0 │
+│ 00:20      ┆      ┆           ┆         ┆           ┆           ┆           ┆           ┆           ┆           ┆           ┆ 1         │
+│            ┆      ┆           ┆         ┆           ┆           ┆           ┆           ┆           ┆           ┆           ┆ 00:20:00  │
+│ 2022/09/01 ┆ 3209 ┆ 8000F4670 ┆ 3209    ┆ 8000F4670 ┆ 14675.57  ┆ US Dollar ┆ 14675.57  ┆ US Dollar ┆ Reinvestm ┆ 0         ┆ 2022-09-0 │
+│ 00:00      ┆      ┆           ┆         ┆           ┆           ┆           ┆           ┆           ┆ ent       ┆           ┆ 1         │
+│            ┆      ┆           ┆         ┆           ┆           ┆           ┆           ┆           ┆           ┆           ┆ 00:00:00  │
+│ 2022/09/01 ┆ 12   ┆ 8000F5030 ┆ 12      ┆ 8000F5030 ┆ 2806.97   ┆ US Dollar ┆ 2806.97   ┆ US Dollar ┆ Reinvestm ┆ 0         ┆ 2022-09-0 │
+│ 00:02      ┆      ┆           ┆         ┆           ┆           ┆           ┆           ┆           ┆ ent       ┆           ┆ 1         │
+│            ┆      ┆           ┆         ┆           ┆           ┆           ┆           ┆           ┆           ┆           ┆ 00:02:00  │
+│ 2022/09/01 ┆ 10   ┆ 8000F5200 ┆ 10      ┆ 8000F5200 ┆ 36682.97  ┆ US Dollar ┆ 36682.97  ┆ US Dollar ┆ Reinvestm ┆ 0         ┆ 2022-09-0 │
+│ 00:06      ┆      ┆           ┆         ┆           ┆           ┆           ┆           ┆           ┆ ent       ┆           ┆ 1         │
+│            ┆      ┆           ┆         ┆           ┆           ┆           ┆           ┆           ┆           ┆           ┆ 00:06:00  │
+└────────────┴──────┴───────────┴─────────┴───────────┴───────────┴───────────┴───────────┴───────────┴───────────┴───────────┴───────────┘
+columns with missing values (top 25): []
+number of columns with missing values: 0
+min / max ts : 2022-09-01 00:00:00 / 2022-09-18 16:18:00
+
+values of Payment Format (distinct = 7):
+shape: (7, 2)
+┌────────────────┬─────────┐
+│ Payment Format ┆ count   │
+│ ---            ┆ ---     │
+│ str            ┆ u32     │
+╞════════════════╪═════════╡
+│ Cheque         ┆ 1864331 │
+│ Credit Card    ┆ 1323324 │
+│ ACH            ┆ 600797  │
+│ Cash           ┆ 490891  │
+│ Reinvestment   ┆ 481056  │
+│ Wire           ┆ 171855  │
+│ Bitcoin        ┆ 146091  │
+└────────────────┴─────────┘
+
+values of Payment Currency (distinct = 15):
+shape: (15, 2)
+┌───────────────────┬─────────┐
+│ Payment Currency  ┆ count   │
+│ ---               ┆ ---     │
+│ str               ┆ u32     │
+╞═══════════════════╪═════════╡
+│ US Dollar         ┆ 1895172 │
+│ Euro              ┆ 1168297 │
+│ Swiss Franc       ┆ 234860  │
+│ Yuan              ┆ 213752  │
+│ Shekel            ┆ 192184  │
+│ Rupee             ┆ 190202  │
+│ UK Pound          ┆ 180738  │
+│ Yen               ┆ 155209  │
+│ Ruble             ┆ 155178  │
+│ Bitcoin           ┆ 146066  │
+│ Canadian Dollar   ┆ 140042  │
+│ Australian Dollar ┆ 136769  │
+│ Mexican Peso      ┆ 110159  │
+│ Saudi Riyal       ┆ 89014   │
+│ Brazil Real       ┆ 70703   │
+└───────────────────┴─────────┘
+
+values of Receiving Currency (distinct = 15):
+shape: (15, 2)
+┌────────────────────┬─────────┐
+│ Receiving Currency ┆ count   │
+│ ---                ┆ ---     │
+│ str                ┆ u32     │
+╞════════════════════╪═════════╡
+│ US Dollar          ┆ 1879341 │
+│ Euro               ┆ 1172017 │
+│ Swiss Franc        ┆ 237884  │
+│ Yuan               ┆ 206551  │
+│ Shekel             ┆ 194988  │
+│ Rupee              ┆ 192065  │
+│ UK Pound           ┆ 181255  │
+│ Ruble              ┆ 157361  │
+│ Yen                ┆ 156319  │
+│ Bitcoin            ┆ 148151  │
+│ Canadian Dollar    ┆ 141357  │
+│ Australian Dollar  ┆ 138511  │
+│ Mexican Peso       ┆ 111030  │
+│ Saudi Riyal        ┆ 89971   │
+│ Brazil Real        ┆ 71544   │
+└────────────────────┴─────────┘
+
+values of Is Laundering (distinct = 2):
+shape: (2, 2)
+┌───────────────┬─────────┐
+│ Is Laundering ┆ count   │
+│ ---           ┆ ---     │
+│ i64           ┆ u32     │
+╞═══════════════╪═════════╡
+│ 0             ┆ 5073168 │
+│ 1             ┆ 5177    │
+└───────────────┴─────────┘
+
+file sorted by time? False
+
+transactions and laundering per day:
+shape: (18, 3)
+┌────────────┬─────────┬────────────┐
+│ day        ┆ n       ┆ laundering │
+│ ---        ┆ ---     ┆ ---        │
+│ date       ┆ u32     ┆ i64        │
+╞════════════╪═════════╪════════════╡
+│ 2022-09-01 ┆ 1114921 ┆ 322        │
+│ 2022-09-02 ┆ 754449  ┆ 408        │
+│ 2022-09-03 ┆ 207382  ┆ 391        │
+│ 2022-09-04 ┆ 207430  ┆ 407        │
+│ 2022-09-05 ┆ 482650  ┆ 471        │
+│ 2022-09-06 ┆ 482089  ┆ 531        │
+│ 2022-09-07 ┆ 482751  ┆ 497        │
+│ 2022-09-08 ┆ 482773  ┆ 539        │
+│ 2022-09-09 ┆ 654467  ┆ 514        │
+│ 2022-09-10 ┆ 208325  ┆ 442        │
+│ 2022-09-11 ┆ 396     ┆ 232        │
+│ 2022-09-12 ┆ 281     ┆ 170        │
+│ 2022-09-13 ┆ 184     ┆ 106        │
+│ 2022-09-14 ┆ 121     ┆ 70         │
+│ 2022-09-15 ┆ 46      ┆ 28         │
+│ 2022-09-16 ┆ 46      ┆ 26         │
+│ 2022-09-17 ┆ 23      ┆ 15         │
+│ 2022-09-18 ┆ 11      ┆ 8          │
+└────────────┴─────────┴────────────┘
+
+self-transactions (same bank and same account): 591212
+of which Reinvestment: 481056
+Reinvestment that is not a self-transaction: 0
+
+distinct accounts (account number only): 515080
+distinct accounts (bank + account number): 515088
+distinct banks: 30470
+
+payment currency differs from receiving currency: 72170
+amount paid differs from amount received (same currency): 0
+
+amount paid (describe):
+shape: (9, 2)
+┌────────────┬────────────┐
+│ statistic  ┆ value      │
+│ ---        ┆ ---        │
+│ str        ┆ f64        │
+╞════════════╪════════════╡
+│ count      ┆ 5.078345e6 │
+│ null_count ┆ 0.0        │
+│ mean       ┆ 4.5093e6   │
+│ std        ┆ 8.6977e8   │
+│ min        ┆ 0.000001   │
+│ 25%        ┆ 184.48     │
+│ 50%        ┆ 1414.54    │
+│ 75%        ┆ 12297.84   │
+│ max        ┆ 1.0463e12  │
+└────────────┴────────────┘
+amounts paid <= 1: 147935
+
+laundering rate by payment format:
+shape: (7, 3)
+┌────────────────┬─────────┬──────────┐
+│ Payment Format ┆ n       ┆ rate     │
+│ ---            ┆ ---     ┆ ---      │
+│ str            ┆ u32     ┆ f64      │
+╞════════════════╪═════════╪══════════╡
+│ ACH            ┆ 600797  ┆ 0.007462 │
+│ Bitcoin        ┆ 146091  ┆ 0.000383 │
+│ Cash           ┆ 490891  ┆ 0.00022  │
+│ Cheque         ┆ 1864331 ┆ 0.000174 │
+│ Credit Card    ┆ 1323324 ┆ 0.000156 │
+│ Reinvestment   ┆ 481056  ┆ 0.0      │
+│ Wire           ┆ 171855  ┆ 0.0      │
+└────────────────┴─────────┴──────────┘
+
+exact duplicate rows: 9
+
+===== HI-Small_Patterns.txt =====
+number of lines: 4319
+first 15 lines:
+    BEGIN LAUNDERING ATTEMPT - FAN-OUT:  Max 16-degree Fan-Out
+    2022/09/01 00:06,021174,800737690,012,80011F990,2848.96,Euro,2848.96,Euro,ACH,1
+    2022/09/01 04:33,021174,800737690,020,80020C5B0,8630.40,Euro,8630.40,Euro,ACH,1
+    2022/09/01 09:14,021174,800737690,020,80006A5E0,35642.49,Yuan,35642.49,Yuan,ACH,1
+    2022/09/01 09:56,021174,800737690,00220,8007A5B70,5738987.96,US Dollar,5738987.96,US Dollar,ACH,1
+    2022/09/01 11:28,021174,800737690,001244,80093C0D0,7254.53,US Dollar,7254.53,US Dollar,ACH,1
+    2022/09/01 13:13,021174,800737690,00513,80078E200,6990.87,US Dollar,6990.87,US Dollar,ACH,1
+    2022/09/01 14:11,021174,800737690,020,80066B990,12536.92,Euro,12536.92,Euro,ACH,1
+    2022/09/02 15:40,021174,800737690,00410,8002CC310,3511.82,Euro,3511.82,Euro,ACH,1
+    2022/09/02 21:23,021174,800737690,01292,8004030A0,16135.09,US Dollar,16135.09,US Dollar,ACH,1
+    2022/09/02 23:10,021174,800737690,01601,800578800,12183.28,US Dollar,12183.28,US Dollar,ACH,1
+    2022/09/03 09:29,021174,800737690,001,800AAF0B0,15197.45,US Dollar,15197.45,US Dollar,ACH,1
+    2022/09/03 14:22,021174,800737690,01420,8006FB970,4717.76,US Dollar,4717.76,US Dollar,ACH,1
+    2022/09/04 07:35,021174,800737690,010,800449990,19332.59,US Dollar,19332.59,US Dollar,ACH,1
+    2022/09/04 09:10,021174,800737690,011852,800AEBA90,300.93,Euro,300.93,Euro,ACH,1
+number of patterns (BEGIN lines): 370
+patterns by type: {'In': 91, 'BIPARTITE': 49, 'Out': 48, 'GATHER': 44, 'STACK': 43, 'CYCLE:  Max 2 hops': 14, 'RANDOM:  Max 1 hops': 13, 'CYCLE:  Max 3 hops': 9, 'RANDOM:  Max 8 hops': 7, 'CYCLE:  Max 4 hops': 7, 'CYCLE:  Max 10 hops': 6, 'CYCLE:  Max 7 hops': 5, 'RANDOM:  Max 2 hops': 5, 'CYCLE:  Max 11 hops': 4, 'CYCLE:  Max 8 hops': 4, 'RANDOM:  Max 3 hops': 3, 'CYCLE:  Max 5 hops': 3, 'RANDOM:  Max 10 hops': 3, 'RANDOM:  Max 5 hops': 2, 'RANDOM:  Max 9 hops': 2, 'RANDOM:  Max 6 hops': 2, 'RANDOM:  Max 11 hops': 2, 'CYCLE:  Max 6 hops': 1, 'RANDOM:  Max 7 hops': 1, 'RANDOM:  Max 4 hops': 1, 'CYCLE:  Max 12 hops': 1}
+
+other files in data/raw/ibm_aml: ['HI-Small_accounts.csv']
+
+===== IBM HI-Small_accounts.csv =====
+rows, columns: (518581, 5)
+columns and types: {'Bank Name': 'String', 'Bank ID': 'Int64', 'Account Number': 'String', 'Entity ID': 'String', 'Entity Name': 'String'}
+shape: (5, 5)
+┌─────────────────────────────┬─────────┬────────────────┬───────────┬────────────────────────────┐
+│ Bank Name                   ┆ Bank ID ┆ Account Number ┆ Entity ID ┆ Entity Name                │
+│ ---                         ┆ ---     ┆ ---            ┆ ---       ┆ ---                        │
+│ str                         ┆ i64     ┆ str            ┆ str       ┆ str                        │
+╞═════════════════════════════╪═════════╪════════════════╪═══════════╪════════════════════════════╡
+│ Portugal Bank #4507         ┆ 331579  ┆ 80B779D80      ┆ 80062E240 ┆ Sole Proprietorship #50438 │
+│ Canada Bank #27             ┆ 210     ┆ 809D86900      ┆ 800C998A0 ┆ Corporation #33520         │
+│ UK Bank #33                 ┆ 21884   ┆ 80812BE00      ┆ 800C47F50 ┆ Partnership #35397         │
+│ Germany Bank #4815          ┆ 32742   ┆ 81047F300      ┆ 80096F0B0 ┆ Corporation #48813         │
+│ National Bank of Harrisburg ┆ 127390  ┆ 80BD8CF00      ┆ 800FB8760 ┆ Corporation #889           │
+└─────────────────────────────┴─────────┴────────────────┴───────────┴────────────────────────────┘
+columns with missing values (top 25): []
+number of columns with missing values: 0
+
+===== IEEE train_transaction =====
+rows, columns: (590540, 394)
+columns and types: {'TransactionID': 'Int64', 'isFraud': 'Int64', 'TransactionDT': 'Int64', 'TransactionAmt': 'Float64', 'ProductCD': 'String', 'card1': 'Int64', 'card2': 'Float64', 'card3': 'Float64', 'card4': 'String', 'card5': 'Float64', 'card6': 'String', 'addr1': 'Float64', 'addr2': 'Float64', 'dist1': 'Float64', 'dist2': 'Float64', 'P_emaildomain': 'String', 'R_emaildomain': 'String', 'C1': 'Float64', 'C2': 'Float64', 'C3': 'Float64', 'C4': 'Float64', 'C5': 'Float64', 'C6': 'Float64', 'C7': 'Float64', 'C8': 'Float64', 'C9': 'Float64', 'C10': 'Float64', 'C11': 'Float64', 'C12': 'Float64', 'C13': 'Float64', 'C14': 'Float64', 'D1': 'Float64', 'D2': 'Float64', 'D3': 'Float64', 'D4': 'Float64', 'D5': 'Float64', 'D6': 'Float64', 'D7': 'Float64', 'D8': 'Float64', 'D9': 'Float64', 'D10': 'Float64', 'D11': 'Float64', 'D12': 'Float64', 'D13': 'Float64', 'D14': 'Float64', 'D15': 'Float64', 'M1': 'String', 'M2': 'String', 'M3': 'String', 'M4': 'String', 'M5': 'String', 'M6': 'String', 'M7': 'String', 'M8': 'String', 'M9': 'String', 'V1': 'Float64', 'V2': 'Float64', 'V3': 'Float64', 'V4': 'Float64', 'V5': 'Float64'}
+shape: (5, 394)
+┌───────────────┬─────────┬───────────────┬────────────────┬───────────┬───────┬───┬──────┬──────┬──────┬──────┬──────┬──────┐
+│ TransactionID ┆ isFraud ┆ TransactionDT ┆ TransactionAmt ┆ ProductCD ┆ card1 ┆ … ┆ V334 ┆ V335 ┆ V336 ┆ V337 ┆ V338 ┆ V339 │
+│ ---           ┆ ---     ┆ ---           ┆ ---            ┆ ---       ┆ ---   ┆   ┆ ---  ┆ ---  ┆ ---  ┆ ---  ┆ ---  ┆ ---  │
+│ i64           ┆ i64     ┆ i64           ┆ f64            ┆ str       ┆ i64   ┆   ┆ f64  ┆ f64  ┆ f64  ┆ f64  ┆ f64  ┆ f64  │
+╞═══════════════╪═════════╪═══════════════╪════════════════╪═══════════╪═══════╪═══╪══════╪══════╪══════╪══════╪══════╪══════╡
+│ 2987000       ┆ 0       ┆ 86400         ┆ 68.5           ┆ W         ┆ 13926 ┆ … ┆ null ┆ null ┆ null ┆ null ┆ null ┆ null │
+│ 2987001       ┆ 0       ┆ 86401         ┆ 29.0           ┆ W         ┆ 2755  ┆ … ┆ null ┆ null ┆ null ┆ null ┆ null ┆ null │
+│ 2987002       ┆ 0       ┆ 86469         ┆ 59.0           ┆ W         ┆ 4663  ┆ … ┆ null ┆ null ┆ null ┆ null ┆ null ┆ null │
+│ 2987003       ┆ 0       ┆ 86499         ┆ 50.0           ┆ W         ┆ 18132 ┆ … ┆ null ┆ null ┆ null ┆ null ┆ null ┆ null │
+│ 2987004       ┆ 0       ┆ 86506         ┆ 50.0           ┆ H         ┆ 4497  ┆ … ┆ 0.0  ┆ 0.0  ┆ 0.0  ┆ 0.0  ┆ 0.0  ┆ 0.0  │
+└───────────────┴─────────┴───────────────┴────────────────┴───────────┴───────┴───┴──────┴──────┴──────┴──────┴──────┴──────┘
+columns with missing values (top 25): [('dist2', 0.936), ('D7', 0.934), ('D13', 0.895), ('D14', 0.895), ('D12', 0.89), ('D6', 0.876), ('D8', 0.873), ('D9', 0.873), ('V138', 0.861), ('V139', 0.861), ('V140', 0.861), ('V141', 0.861), ('V142', 0.861), ('V143', 0.861), ('V144', 0.861), ('V145', 0.861), ('V146', 0.861), ('V147', 0.861), ('V148', 0.861), ('V149', 0.861), ('V150', 0.861), ('V151', 0.861), ('V152', 0.861), ('V153', 0.861), ('V154', 0.861)]
+number of columns with missing values: 374
+min / max TransactionDT : 86400 / 15811131
+
+values of isFraud (distinct = 2):
+shape: (2, 2)
+┌─────────┬────────┐
+│ isFraud ┆ count  │
+│ ---     ┆ ---    │
+│ i64     ┆ u32    │
+╞═════════╪════════╡
+│ 0       ┆ 569877 │
+│ 1       ┆ 20663  │
+└─────────┴────────┘
+
+values of ProductCD (distinct = 5):
+shape: (5, 2)
+┌───────────┬────────┐
+│ ProductCD ┆ count  │
+│ ---       ┆ ---    │
+│ str       ┆ u32    │
+╞═══════════╪════════╡
+│ W         ┆ 439670 │
+│ C         ┆ 68519  │
+│ R         ┆ 37699  │
+│ H         ┆ 33024  │
+│ S         ┆ 11628  │
+└───────────┴────────┘
+
+values of card4 (distinct = 5):
+shape: (5, 2)
+┌──────────────────┬────────┐
+│ card4            ┆ count  │
+│ ---              ┆ ---    │
+│ str              ┆ u32    │
+╞══════════════════╪════════╡
+│ visa             ┆ 384767 │
+│ mastercard       ┆ 189217 │
+│ american express ┆ 8328   │
+│ discover         ┆ 6651   │
+│ null             ┆ 1577   │
+└──────────────────┴────────┘
+
+values of card6 (distinct = 5):
+shape: (5, 2)
+┌─────────────────┬────────┐
+│ card6           ┆ count  │
+│ ---             ┆ ---    │
+│ str             ┆ u32    │
+╞═════════════════╪════════╡
+│ debit           ┆ 439938 │
+│ credit          ┆ 148986 │
+│ null            ┆ 1571   │
+│ debit or credit ┆ 30     │
+│ charge card     ┆ 15     │
+└─────────────────┴────────┘
+
+values of P_emaildomain (distinct = 60):
+shape: (20, 2)
+┌───────────────┬────────┐
+│ P_emaildomain ┆ count  │
+│ ---           ┆ ---    │
+│ str           ┆ u32    │
+╞═══════════════╪════════╡
+│ gmail.com     ┆ 228355 │
+│ yahoo.com     ┆ 100934 │
+│ null          ┆ 94456  │
+│ hotmail.com   ┆ 45250  │
+│ anonymous.com ┆ 36998  │
+│ aol.com       ┆ 28289  │
+│ comcast.net   ┆ 7888   │
+│ icloud.com    ┆ 6267   │
+│ outlook.com   ┆ 5096   │
+│ msn.com       ┆ 4092   │
+│ att.net       ┆ 4033   │
+│ live.com      ┆ 3041   │
+│ sbcglobal.net ┆ 2970   │
+│ verizon.net   ┆ 2705   │
+│ ymail.com     ┆ 2396   │
+│ bellsouth.net ┆ 1909   │
+│ yahoo.com.mx  ┆ 1543   │
+│ me.com        ┆ 1522   │
+│ cox.net       ┆ 1393   │
+│ optonline.net ┆ 1011   │
+└───────────────┴────────┘
+
+values of M4 (distinct = 4):
+shape: (4, 2)
+┌──────┬────────┐
+│ M4   ┆ count  │
+│ ---  ┆ ---    │
+│ str  ┆ u32    │
+╞══════╪════════╡
+│ null ┆ 281444 │
+│ M0   ┆ 196405 │
+│ M2   ┆ 59865  │
+│ M1   ┆ 52826  │
+└──────┴────────┘
+
+time span (days): 182.0
+fraud rate: 0.035
+sorted by TransactionDT? True
+
+by 30-day block:
+shape: (7, 3)
+┌───────┬────────┬────────────┐
+│ month ┆ n      ┆ fraud_rate │
+│ ---   ┆ ---    ┆ ---        │
+│ i64   ┆ u32    ┆ f64        │
+╞═══════╪════════╪════════════╡
+│ 0     ┆ 130968 ┆ 0.024762   │
+│ 1     ┆ 89838  ┆ 0.040373   │
+│ 2     ┆ 91768  ┆ 0.040319   │
+│ 3     ┆ 98027  ┆ 0.039265   │
+│ 4     ┆ 85303  ┆ 0.034723   │
+│ 5     ┆ 86525  ┆ 0.034013   │
+│ 6     ┆ 8111   ┆ 0.041795   │
+└───────┴────────┴────────────┘
+
+TransactionAmt (describe):
+shape: (9, 2)
+┌────────────┬────────────┐
+│ statistic  ┆ value      │
+│ ---        ┆ ---        │
+│ str        ┆ f64        │
+╞════════════╪════════════╡
+│ count      ┆ 590540.0   │
+│ null_count ┆ 0.0        │
+│ mean       ┆ 135.027176 │
+│ std        ┆ 239.162522 │
+│ min        ┆ 0.251      │
+│ 25%        ┆ 43.321     │
+│ 50%        ┆ 68.78      │
+│ 75%        ┆ 125.0      │
+│ max        ┆ 31937.391  │
+└────────────┴────────────┘
+amounts with more than 2 decimals: 61933
+distinct card1: 13553
+number of columns per family: {'C': 14, 'D': 15, 'M': 9, 'V': 339}
+missing rate of D columns: {'D1': 0.002, 'D2': 0.475, 'D3': 0.445, 'D4': 0.286, 'D5': 0.525, 'D6': 0.876, 'D7': 0.934, 'D8': 0.873, 'D9': 0.873, 'D10': 0.129, 'D11': 0.473, 'D12': 0.89, 'D13': 0.895, 'D14': 0.895, 'D15': 0.151}
+
+===== IEEE train_identity =====
+rows, columns: (144233, 41)
+columns and types: {'TransactionID': 'Int64', 'id_01': 'Float64', 'id_02': 'Float64', 'id_03': 'Float64', 'id_04': 'Float64', 'id_05': 'Float64', 'id_06': 'Float64', 'id_07': 'Float64', 'id_08': 'Float64', 'id_09': 'Float64', 'id_10': 'Float64', 'id_11': 'Float64', 'id_12': 'String', 'id_13': 'Float64', 'id_14': 'Float64', 'id_15': 'String', 'id_16': 'String', 'id_17': 'Float64', 'id_18': 'Float64', 'id_19': 'Float64', 'id_20': 'Float64', 'id_21': 'Float64', 'id_22': 'Float64', 'id_23': 'String', 'id_24': 'Float64', 'id_25': 'Float64', 'id_26': 'Float64', 'id_27': 'String', 'id_28': 'String', 'id_29': 'String', 'id_30': 'String', 'id_31': 'String', 'id_32': 'Float64', 'id_33': 'String', 'id_34': 'String', 'id_35': 'String', 'id_36': 'String', 'id_37': 'String', 'id_38': 'String', 'DeviceType': 'String', 'DeviceInfo': 'String'}
+shape: (5, 41)
+┌───────────────┬───────┬──────────┬───────┬───────┬───────┬───┬───────┬───────┬───────┬───────┬────────────┬──────────────────┐
+│ TransactionID ┆ id_01 ┆ id_02    ┆ id_03 ┆ id_04 ┆ id_05 ┆ … ┆ id_35 ┆ id_36 ┆ id_37 ┆ id_38 ┆ DeviceType ┆ DeviceInfo       │
+│ ---           ┆ ---   ┆ ---      ┆ ---   ┆ ---   ┆ ---   ┆   ┆ ---   ┆ ---   ┆ ---   ┆ ---   ┆ ---        ┆ ---              │
+│ i64           ┆ f64   ┆ f64      ┆ f64   ┆ f64   ┆ f64   ┆   ┆ str   ┆ str   ┆ str   ┆ str   ┆ str        ┆ str              │
+╞═══════════════╪═══════╪══════════╪═══════╪═══════╪═══════╪═══╪═══════╪═══════╪═══════╪═══════╪════════════╪══════════════════╡
+│ 2987004       ┆ 0.0   ┆ 70787.0  ┆ null  ┆ null  ┆ null  ┆ … ┆ T     ┆ F     ┆ T     ┆ T     ┆ mobile     ┆ SAMSUNG SM-G892A │
+│               ┆       ┆          ┆       ┆       ┆       ┆   ┆       ┆       ┆       ┆       ┆            ┆ Build/NRD90M     │
+│ 2987008       ┆ -5.0  ┆ 98945.0  ┆ null  ┆ null  ┆ 0.0   ┆ … ┆ T     ┆ F     ┆ F     ┆ T     ┆ mobile     ┆ iOS Device       │
+│ 2987010       ┆ -5.0  ┆ 191631.0 ┆ 0.0   ┆ 0.0   ┆ 0.0   ┆ … ┆ F     ┆ F     ┆ T     ┆ T     ┆ desktop    ┆ Windows          │
+│ 2987011       ┆ -5.0  ┆ 221832.0 ┆ null  ┆ null  ┆ 0.0   ┆ … ┆ F     ┆ F     ┆ T     ┆ T     ┆ desktop    ┆ null             │
+│ 2987016       ┆ 0.0   ┆ 7460.0   ┆ 0.0   ┆ 0.0   ┆ 1.0   ┆ … ┆ T     ┆ F     ┆ T     ┆ T     ┆ desktop    ┆ MacOS            │
+└───────────────┴───────┴──────────┴───────┴───────┴───────┴───┴───────┴───────┴───────┴───────┴────────────┴──────────────────┘
+columns with missing values (top 25): [('id_24', 0.967), ('id_07', 0.964), ('id_08', 0.964), ('id_21', 0.964), ('id_22', 0.964), ('id_23', 0.964), ('id_25', 0.964), ('id_26', 0.964), ('id_27', 0.964), ('id_18', 0.687), ('id_03', 0.54), ('id_04', 0.54), ('id_33', 0.492), ('id_09', 0.481), ('id_10', 0.481), ('id_30', 0.462), ('id_32', 0.462), ('id_34', 0.461), ('id_14', 0.445), ('DeviceInfo', 0.177), ('id_13', 0.117), ('id_16', 0.103), ('id_05', 0.051), ('id_06', 0.051), ('id_17', 0.034)]
+number of columns with missing values: 38
+
+values of DeviceType (distinct = 3):
+shape: (3, 2)
+┌────────────┬───────┐
+│ DeviceType ┆ count │
+│ ---        ┆ ---   │
+│ str        ┆ u32   │
+╞════════════╪═══════╡
+│ desktop    ┆ 85165 │
+│ mobile     ┆ 55645 │
+│ null       ┆ 3423  │
+└────────────┴───────┘
+
+values of id_30 (distinct = 76):
+shape: (20, 2)
+┌──────────────────┬───────┐
+│ id_30            ┆ count │
+│ ---              ┆ ---   │
+│ str              ┆ u32   │
+╞══════════════════╪═══════╡
+│ null             ┆ 66668 │
+│ Windows 10       ┆ 21155 │
+│ Windows 7        ┆ 13110 │
+│ iOS 11.2.1       ┆ 3722  │
+│ iOS 11.1.2       ┆ 3699  │
+│ Android 7.0      ┆ 2871  │
+│ Mac OS X 10_12_6 ┆ 2559  │
+│ Mac OS X 10_11_6 ┆ 2348  │
+│ iOS 11.3.0       ┆ 2016  │
+│ Windows 8.1      ┆ 1914  │
+│ Mac OS X 10_10_5 ┆ 1651  │
+│ iOS 11.2.6       ┆ 1647  │
+│ iOS 10.3.3       ┆ 1558  │
+│ Mac OS X 10_13_2 ┆ 1421  │
+│ Mac OS X 10_13_1 ┆ 1211  │
+│ iOS 11.2.5       ┆ 1200  │
+│ Linux            ┆ 1136  │
+│ Android          ┆ 1079  │
+│ iOS 11.2.2       ┆ 902   │
+│ Mac OS X 10_13_3 ┆ 860   │
+└──────────────────┴───────┘
+
+values of id_31 (distinct = 131):
+shape: (20, 2)
+┌─────────────────────────┬───────┐
+│ id_31                   ┆ count │
+│ ---                     ┆ ---   │
+│ str                     ┆ u32   │
+╞═════════════════════════╪═══════╡
+│ chrome 63.0             ┆ 22000 │
+│ mobile safari 11.0      ┆ 13423 │
+│ mobile safari generic   ┆ 11474 │
+│ ie 11.0 for desktop     ┆ 9030  │
+│ safari generic          ┆ 8195  │
+│ chrome 62.0             ┆ 7182  │
+│ chrome 65.0             ┆ 6871  │
+│ chrome 64.0             ┆ 6711  │
+│ chrome 63.0 for android ┆ 5806  │
+│ chrome generic          ┆ 4778  │
+│ chrome 66.0             ┆ 4264  │
+│ edge 16.0               ┆ 4188  │
+│ null                    ┆ 3951  │
+│ chrome 64.0 for android ┆ 3473  │
+│ chrome 65.0 for android ┆ 3336  │
+│ firefox 57.0            ┆ 3315  │
+│ mobile safari 10.0      ┆ 2779  │
+│ chrome 66.0 for android ┆ 2349  │
+│ chrome 62.0 for android ┆ 2097  │
+│ edge 15.0               ┆ 1600  │
+└─────────────────────────┴───────┘
+
+share of transactions with identity data: 0.244
+fraud rate with / without identity:
+shape: (2, 2)
+┌──────────┬──────────┐
+│ identity ┆ isFraud  │
+│ ---      ┆ ---      │
+│ bool     ┆ f64      │
+╞══════════╪══════════╡
+│ false    ┆ 0.020939 │
+│ true     ┆ 0.07847  │
+└──────────┴──────────┘
+
+===== ECB speeches (all_ECB_speeches.csv) =====
+rows, columns: (3099, 6)
+columns and types: {'date': 'String', 'speakers': 'String', 'title': 'String', 'subtitle': 'String', 'contents': 'String', 'length': 'UInt32'}
+shape: (5, 6)
+┌────────────┬───────────────────┬───────────────────────────────┬───────────────────────────────┬───────────────────────────────┬────────┐
+│ date       ┆ speakers          ┆ title                         ┆ subtitle                      ┆ contents                      ┆ length │
+│ ---        ┆ ---               ┆ ---                           ┆ ---                           ┆ ---                           ┆ ---    │
+│ str        ┆ str               ┆ str                           ┆ str                           ┆ str                           ┆ u32    │
+╞════════════╪═══════════════════╪═══════════════════════════════╪═══════════════════════════════╪═══════════════════════════════╪════════╡
+│ 2026-11-30 ┆ Christine Lagarde ┆ Hearing of the Committee on   ┆ Speech by Christine Lagarde,  ┆ SPEECH  Hearing of the Commi… ┆ 11683  │
+│            ┆                   ┆ Ec…                           ┆ P…                            ┆                               ┆        │
+│ 2026-11-24 ┆ Boris Vujčić      ┆ Resilience in an age of       ┆ Speech by Boris Vujčić,       ┆ SPEECH  Resilience in an age… ┆ 21468  │
+│            ┆                   ┆ shocks…                       ┆ Vice-P…                       ┆                               ┆        │
+│ 2026-11-23 ┆ Philip R. Lane    ┆ Climate change and monetary   ┆ Slides by Philip R. Lane,     ┆ null                          ┆ null   │
+│            ┆                   ┆ po…                           ┆ Memb…                         ┆                               ┆        │
+│ 2026-11-20 ┆ Christine Lagarde ┆ Acting in time                ┆ Keynote speech by Christine   ┆ SPEECH  Acting in time   Key… ┆ 17553  │
+│            ┆                   ┆                               ┆ La…                           ┆                               ┆        │
+│ 2026-11-18 ┆ Boris Vujčić      ┆ Financial Stability Review -  ┆ Presentation slides by Boris  ┆ null                          ┆ null   │
+│            ┆                   ┆ N…                            ┆ V…                            ┆                               ┆        │
+└────────────┴───────────────────┴───────────────────────────────┴───────────────────────────────┴───────────────────────────────┴────────┘
+columns with missing values (top 25): [('contents', 0.056), ('length', 0.056), ('speakers', 0.003), ('subtitle', 0.0)]
+number of columns with missing values: 4
+min / max date : 1997-02-07 / 2026-11-30
+
+values of speakers (distinct = 31):
+shape: (20, 2)
+┌─────────────────────────────┬───────┐
+│ speakers                    ┆ count │
+│ ---                         ┆ ---   │
+│ str                         ┆ u32   │
+╞═════════════════════════════╪═══════╡
+│ Jean-Claude Trichet         ┆ 329   │
+│ Benoît Cœuré                ┆ 191   │
+│ Mario Draghi                ┆ 186   │
+│ Christine Lagarde           ┆ 177   │
+│ Yves Mersch                 ┆ 161   │
+│ Gertrude Tumpel-Gugerell    ┆ 159   │
+│ Philip R. Lane              ┆ 157   │
+│ Willem F. Duisenberg        ┆ 157   │
+│ Isabel Schnabel             ┆ 132   │
+│ Peter Praet                 ┆ 129   │
+│ Vítor Constâncio            ┆ 126   │
+│ José Manuel González-Páramo ┆ 119   │
+│ Lorenzo Bini Smaghi         ┆ 119   │
+│ Luis de Guindos             ┆ 106   │
+│ Otmar Issing                ┆ 100   │
+│ Jürgen Stark                ┆ 88    │
+│ Lucas Papademos             ┆ 87    │
+│ Sabine Lautenschläger       ┆ 85    │
+│ Eugenio Domingo Solans      ┆ 76    │
+│ Piero Cipollone             ┆ 68    │
+└─────────────────────────────┴───────┘
+
+speech length (characters):
+shape: (9, 2)
+┌────────────┬──────────────┐
+│ statistic  ┆ value        │
+│ ---        ┆ ---          │
+│ str        ┆ f64          │
+╞════════════╪══════════════╡
+│ count      ┆ 2925.0       │
+│ null_count ┆ 174.0        │
+│ mean       ┆ 19757.779487 │
+│ std        ┆ 12204.956623 │
+│ min        ┆ 1.0          │
+│ 25%        ┆ 11875.0      │
+│ 50%        ┆ 17530.0      │
+│ 75%        ┆ 25039.0      │
+│ max        ┆ 113165.0     │
+└────────────┴──────────────┘
+empty or near-empty speeches (< 200 characters): 1
+
+speeches per year:
+shape: (30, 2)
+┌──────┬─────┐
+│ year ┆ len │
+│ ---  ┆ --- │
+│ str  ┆ u32 │
+╞══════╪═════╡
+│ 1997 ┆ 19  │
+│ 1998 ┆ 46  │
+│ 1999 ┆ 105 │
+│ 2000 ┆ 74  │
+│ 2001 ┆ 73  │
+│ 2002 ┆ 66  │
+│ 2003 ┆ 71  │
+│ 2004 ┆ 104 │
+│ 2005 ┆ 91  │
+│ 2006 ┆ 105 │
+│ 2007 ┆ 127 │
+│ 2008 ┆ 142 │
+│ 2009 ┆ 119 │
+│ …    ┆ …   │
+│ 2015 ┆ 108 │
+│ 2016 ┆ 113 │
+│ 2017 ┆ 150 │
+│ 2018 ┆ 117 │
+│ 2019 ┆ 112 │
+│ 2020 ┆ 95  │
+│ 2021 ┆ 100 │
+│ 2022 ┆ 99  │
+│ 2023 ┆ 104 │
+│ 2024 ┆ 109 │
+│ 2025 ┆ 113 │
+│ 2026 ┆ 121 │
+└──────┴─────┘
+speeches mentioning 'climate': 380
+speeches mentioning 'cyber': 103
+speeches mentioning 'ICT': 2015
+speeches mentioning 'geopolitic': 329
+speeches mentioning 'artificial intelligence': 84
+speeches mentioning 'credit risk': 460
+
+===== ECB supervisory priorities =====
+files: [('ssm.supervisory_priorities202412~6f69ad032f.en.pdf', 369, 'KB'), ('ssm.supervisory_priorities202511.en.pdf', 375, 'KB'), ('ssm.supervisory_priorities202611.en.pdf', 343, 'KB')]
+
+-> summary written to reports\explore_data.txt

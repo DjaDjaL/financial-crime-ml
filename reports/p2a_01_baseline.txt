@@ -1,0 +1,39 @@
+rows: 590540 | memory (MB): 1020
+train / val / test rows: 414542 74657 82325
+fraud rate train / val / test: 0.0352 0.034 0.0348
+fraud rate with / without identity: 0.0785 0.0209
+
+--- test (last month), base rate = 0.0348
+random                       PR-AUC=0.035  ROC-AUC=0.505  recall@1%=0.010
+rules (amount, identity, cents) PR-AUC=0.085  ROC-AUC=0.724  recall@1%=0.041
+logistic regression          PR-AUC=0.199  ROC-AUC=0.762  recall@1%=0.124
+best number of trees: 1084
+gradient boosting            PR-AUC=0.528  ROC-AUC=0.911  recall@1%=0.245
+
+PR-AUC by week of the test period:
+  week 0: n=20740, fraud=0.0285, PR-AUC=0.528
+  week 1: n=20944, fraud=0.0325, PR-AUC=0.468
+  week 2: n=20206, fraud=0.0367, PR-AUC=0.542
+  week 3: n=17681, fraud=0.0416, PR-AUC=0.569
+  week 4: n=2754, fraud=0.0432, PR-AUC=0.563
+
+share of test transactions from a uid seen in train: 0.428
+  known uid: PR-AUC=0.679
+  new uid: PR-AUC=0.343
+
+top 15 features by gain:
+V201              98569.0
+D1n               95523.0
+C1                83188.0
+C14               65649.0
+card1             64427.0
+addr1             56474.0
+card2             51724.0
+C13               50461.0
+log_amt           49687.0
+D2                49002.0
+D3                39850.0
+C4                34998.0
+email_provider    34028.0
+D15               33974.0
+C8                31972.0
