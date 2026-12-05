@@ -249,3 +249,32 @@ def build_clean_table(tx: pd.DataFrame, idt: pd.DataFrame) -> pd.DataFrame:
     """Full step-1 pipeline: contract checks -> left join -> row-wise cleaning -> uid."""
     validate_transactions(tx)
     return add_uid(clean_transactions(join_identity(tx, idt)))
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Data-quality check on text columns (added in step 2)
+# ---------------------------------------------------------------------------------------------------------------------
+# Step 1 harmonised the text columns we use most (M flags, card6, e-mail, device), but nothing checked the others for
+# two classic defects: stray spaces ("visa " vs "visa") and case variants ("Visa" vs "visa"). Either would split one
+# category into two. This function only REPORTS them; fixing would be a deliberate, explicit mapping.
+
+
+def text_anomalies(df: pd.DataFrame, columns: Iterable[str]) -> pd.DataFrame:
+    """Per text column: distinct values, values with leading/trailing spaces, values that collide once lower-cased
+    and stripped (e.g. "Visa" and "visa "), and a few examples."""
+    rows = []
+    for col in columns:
+        values = pd.Series(df[col].dropna().astype("object").unique(), dtype="object").astype(str)
+        spaced = values[values != values.str.strip()]
+        norm = values.str.strip().str.lower()
+        collisions = norm[norm.duplicated(keep=False)]
+        rows.append(
+            {
+                "column": col,
+                "distinct": len(values),
+                "with_spaces": len(spaced),
+                "case_or_space_collisions": collisions.nunique(),
+                "examples": ", ".join(sorted(values[norm.isin(collisions)].head(4))) or "-",
+            }
+        )
+    return pd.DataFrame(rows)

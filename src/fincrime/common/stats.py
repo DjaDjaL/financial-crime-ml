@@ -31,13 +31,28 @@ def cluster_bootstrap(
     n_boot: int = 1000,
     seed: int = 0,
 ) -> np.ndarray:
-    """Resample whole groups (e.g. customers) with replacement; `stat` receives row indices."""
+    """Resample whole groups (e.g. customers) with replacement; `stat` receives row indices.
+
+    Why whole groups: transactions of the same customer are correlated (same habits, same fraud episode).
+    Resampling single rows would treat them as independent and give confidence intervals that are too narrow.
+
+    Implementation (vectorised, so it scales to ~10^5 groups): rows are sorted by group once; each group is then
+    a contiguous slice [start, start + count) of that order. A resample draws group numbers, and the row indices
+    are rebuilt with np.repeat instead of a Python loop over groups (the first version scanned all rows for every
+    group, which is quadratic: hours on the IEEE test month).
+    """
     rng = np.random.default_rng(seed)
-    uniq, inv = np.unique(groups, return_inverse=True)
-    rows_by_group = [np.flatnonzero(inv == g) for g in range(len(uniq))]
+    _, inv = np.unique(groups, return_inverse=True)
+    order = np.argsort(inv, kind="stable")  # row indices sorted by group
+    counts = np.bincount(inv)  # rows per group
+    starts = np.concatenate([[0], np.cumsum(counts)[:-1]])  # where each group starts in `order`
+    n_groups = len(counts)
     out = np.empty(n_boot)
     for b in range(n_boot):
-        pick = rng.integers(0, len(uniq), len(uniq))
-        idx = np.concatenate([rows_by_group[g] for g in pick])
+        pick = rng.integers(0, n_groups, n_groups)  # groups drawn with replacement
+        sizes = counts[pick]
+        # position of every drawn row inside its group: 0..size-1, concatenated over the drawn groups
+        offsets = np.arange(sizes.sum()) - np.repeat(np.cumsum(sizes) - sizes, sizes)
+        idx = order[np.repeat(starts[pick], sizes) + offsets]
         out[b] = stat(idx)
     return out

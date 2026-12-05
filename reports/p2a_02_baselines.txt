@@ -1,0 +1,115 @@
+loaded data/interim/ieee_clean.parquet: 590,540 rows x 446 columns
+train:  414,542 rows, fraud 3.52 %
+valid:   74,657 rows, fraud 3.40 %
+test :   82,325 rows, fraud 3.48 %
+
+=== 1a. ProductCD x identity (train) ======================================
+               rows  identity_share  fraud_rate  share_of_rows
+  ProductCD                                                   
+  W          298873           0.000       0.021          0.721
+  C           50136           0.894       0.112          0.121
+  R           30185           0.996       0.035          0.073
+  H           28134           0.997       0.045          0.068
+  S            7214           0.996       0.060          0.017
+
+=== 1b. Text columns: stray spaces and case variants (train) ==============
+28 text columns checked; 1 with a potential problem
+              distinct  with_spaces  case_or_space_collisions                  examples
+  column                                                                               
+  DeviceInfo      1546            0                         4  ILIUM, Ilium, Moto, moto
+
+=== 1c. Contamination delay: days between a customer's first fraud and its later frauds (train) 
+complete-uid frauds: 9,226; of which later frauds (after the uid's first one): 5,601
+delay in days: 25th pct 0.5, median 4.0, 75th pct 22.7, 90th pct 58.3
+  later frauds within  1 days of the first one: 33.03 %
+  later frauds within  3 days of the first one: 45.87 %
+  later frauds within  7 days of the first one: 57.92 %
+  later frauds within 14 days of the first one: 67.54 %
+  later frauds within 30 days of the first one: 79.49 %
+  later frauds within 60 days of the first one: 90.70 %
+uids with frauds on more than one moment: 1,513; span first->last fraud: median 1.1 days, 90th pct 44.1 days
+
+=== 1d. Prototype uid check (test block, prototype formula) ===============
+pandas 3.1.2: prototype uids missing in test: 10.71 %
+prototype formula, known share in test:            42.84 %
+same, counting missing uids as NOT known:          32.13 %
+step-1 uid (NA written explicitly), known share:  33.34 %
+
+=== 2. Baseline 1: random score ===========================================
+a random score ranks frauds no better than chance: its PR-AUC is the block's fraud rate (see section 5)
+
+=== 3. Baseline 2: rules (thresholds learned on train) ====================
+high_amount threshold (95th pct of train amounts): 444.95 USD
+risky e-mail providers (train fraud rate >= 2x base, >= 1000 rows): ['outlook']
+each flag on train (lift = fraud rate if flagged / base rate 3.52 %):
+                        share_flagged  fraud_rate_if_flagged  lift
+  high_amount                   0.050                  0.051 1.442
+  has_identity                  0.266                  0.073 2.083
+  sub_cent_amount               0.109                  0.112 3.193
+  new_card                      0.515                  0.043 1.231
+  risky_email_provider          0.009                  0.093 2.630
+train rows and fraud rate by number of flags raised:
+       rows  fraud_rate
+  0  174074       0.019
+  1  121771       0.024
+  2   85323       0.051
+  3   32233       0.118
+  4    1141       0.176
+
+=== 4. Baseline 3: logistic regression (fitted on train) ==================
+fitted in 16 s on 414,542 rows; 122 model inputs after encoding; iterations: 89
+largest coefficients (inputs standardised; + raises the odds of fraud, - lowers them).
+Note: the 'missing' levels of DeviceType, os_family and browser_family are almost the same column as
+has_identity = 0 (no identity row -> all three missing); the L2 penalty splits the effect between them,
+so read them together, not one by one.
+  -2.387  counts_deltas__C14
+  +2.036  counts_deltas__C1
+  -1.181  categories__browser_family_ie
+  -1.101  categories__ProductCD_R
+  -1.047  categories__DeviceType_missing
+  -0.916  categories__card6_debit
+  -0.899  categories__os_family_Mac
+  -0.869  categories__browser_family_missing
+  -0.816  categories__p_email_provider_att
+  +0.812  categories__browser_family_infrequent_sklearn
+  +0.798  categories__p_email_provider_missing
+  -0.797  categories__card4_american express
+  -0.673  categories__p_email_provider_verizon
+  -0.657  categories__p_email_provider_sbcglobal
+  -0.568  categories__M4_M1
+
+=== 5. Comparison =========================================================
+valid block (base rate 3.40 %):
+                n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  random    74657      0.034   0.034    0.494      0.008         0.028          0.294
+  rules     74657      0.034   0.102    0.698      0.060         0.204          0.294
+  logistic  74657      0.034   0.404    0.855      0.229         0.780          0.294
+test block (base rate 3.48 %):
+                n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  random    82325      0.035   0.034    0.491      0.010         0.034          0.287
+  rules     82325      0.035   0.112    0.730      0.067         0.235          0.287
+  logistic  82325      0.035   0.428    0.863      0.228         0.796          0.287
+prototype, test block, for reference: rules PR-AUC 0.085, logistic 0.20, LightGBM 0.53
+
+test block by customer segment (from train keys and labels only):
+  new              : 54,881 rows (66.66 %), fraud 4.39 %, partial uids 14.26 %
+  known_no_fraud   : 26,519 rows (32.21 %), fraud 0.15 %, partial uids 2.65 %
+  known_with_fraud :    925 rows (1.12 %), fraud 45.08 %, partial uids 31.68 %
+rules on test, by segment (compare each PR-AUC with that segment's base_rate):
+                        n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  new               54881      0.044   0.124    0.726      0.053         0.234          0.228
+  known_no_fraud    26519      0.002   0.005    0.732      0.025         0.004          1.000
+  known_with_fraud    925      0.451   0.380    0.403      0.002         0.111          0.022
+logistic on test, by segment (compare each PR-AUC with that segment's base_rate):
+                        n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  new               54881      0.044   0.473    0.873      0.194         0.852          0.228
+  known_no_fraud    26519      0.002   0.053    0.607      0.075         0.011          1.000
+  known_with_fraud    925      0.451   0.671    0.716      0.022         1.000          0.022
+
+95 % interval of test PR-AUC, bootstrap by customer (300 resamples of whole uids):
+  rules    : [0.101, 0.126]
+  logistic : [0.395, 0.463]
+
+=== 6. Output =============================================================
+written data/interim/p2a_02_scores.parquet: 156,982 rows (scores of each baseline on valid and test)
+pandas 3.1.2; run time 104 s; amount column used: TransactionAmt
