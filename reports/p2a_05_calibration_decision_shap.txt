@@ -1,0 +1,210 @@
+LightGBM A reloaded from data/interim/lgbm_final.txt: 1021 trees, 407 columns; max |score - step-4 score| = 0.00e+00
+valid 74,657 rows (fraud 3.40 %) | test 82,325 rows (fraud 3.48 %); train fraud rate 3.52 %
+
+=== 5a. Calibration of the RAW LightGBM scores ============================
+validation (note: this block chose the number of trees, so it is not perfectly independent):
+                      n  fraud_rate  mean_score  brier  brier_base_rate  log_loss    ece
+  valid raw 74,657.0000      0.0340      0.0252 0.0209           0.0328    0.0877 0.0088
+reliability, validation, 10 equal-size bins over ALL payments:
+             n  mean_score  fraud_rate  min_score  max_score
+  bin 1   7466      0.0003      0.0019     0.0000     0.0005
+  bin 2   7466      0.0008      0.0017     0.0005     0.0010
+  bin 3   7466      0.0013      0.0028     0.0010     0.0017
+  bin 4   7465      0.0020      0.0033     0.0017     0.0024
+  bin 5   7466      0.0030      0.0043     0.0024     0.0036
+  bin 6   7466      0.0043      0.0091     0.0036     0.0052
+  bin 7   7465      0.0065      0.0126     0.0052     0.0080
+  bin 8   7466      0.0103      0.0178     0.0080     0.0132
+  bin 9   7466      0.0195      0.0364     0.0132     0.0300
+  bin 10  7465      0.2039      0.2498     0.0300     1.0000
+reliability, validation, 10 equal-size bins over the TOP 5 % of scores (where decisions are taken):
+            n  mean_score  fraud_rate  min_score  max_score
+  bin 1   374       0.075       0.150      0.070      0.081
+  bin 2   373       0.088       0.155      0.081      0.095
+  bin 3   373       0.104       0.201      0.095      0.114
+  bin 4   374       0.127       0.230      0.115      0.143
+  bin 5   373       0.164       0.228      0.143      0.191
+  bin 6   373       0.232       0.335      0.191      0.281
+  bin 7   374       0.357       0.425      0.281      0.460
+  bin 8   373       0.612       0.668      0.460      0.770
+  bin 9   373       0.886       0.850      0.771      0.966
+  bin 10  373       0.989       0.960      0.966      1.000
+
+=== 5b. Choice of the calibrator inside validation (fit days 124-137, measure days 138-150) 
+            brier_2nd_half  log_loss_2nd_half  ece_2nd_half
+  none             0.02225            0.09382       0.00916
+  platt            0.02200            0.09072       0.00185
+  isotonic         0.02208            0.09279       0.00276
+chosen (lowest Brier on the second half): platt
+
+=== 5c. FINAL TEST, measured once: raw vs calibrated ======================
+                       n  fraud_rate  mean_score  brier  brier_base_rate  log_loss    ece
+  test raw   82,325.0000      0.0348      0.0272 0.0227           0.0336    0.0963 0.0076
+  test platt 82,325.0000      0.0348      0.0367 0.0225           0.0336    0.0935 0.0031
+reliability on test, top 5 % of scores, raw then calibrated:
+            n  mean_score  fraud_rate  min_score  max_score
+  bin 1   412       0.092       0.124      0.086      0.099
+  bin 2   412       0.108       0.141      0.099      0.117
+  bin 3   411       0.128       0.190      0.117      0.139
+  bin 4   412       0.155       0.201      0.139      0.174
+  bin 5   411       0.199       0.238      0.174      0.230
+  bin 6   412       0.271       0.296      0.230      0.321
+  bin 7   412       0.398       0.468      0.321      0.490
+  bin 8   411       0.629       0.623      0.490      0.789
+  bin 9   412       0.897       0.762      0.789      0.969
+  bin 10  411       0.991       0.954      0.969      1.000
+            n  mean_score  fraud_rate  min_score  max_score
+  bin 1   412       0.142       0.124      0.134      0.151
+  bin 2   412       0.162       0.141      0.151      0.174
+  bin 3   411       0.187       0.190      0.174      0.202
+  bin 4   412       0.221       0.201      0.202      0.243
+  bin 5   411       0.271       0.238      0.243      0.305
+  bin 6   412       0.349       0.296      0.306      0.401
+  bin 7   412       0.475       0.468      0.401      0.560
+  bin 8   411       0.680       0.623      0.560      0.814
+  bin 9   412       0.905       0.762      0.814      0.968
+  bin 10  411       0.989       0.954      0.968      1.000
+ranking is (almost) unchanged by a monotone calibration:
+                 n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  raw   82,325.000      0.035   0.527    0.896      0.246         0.858          0.287
+  platt 82,325.000      0.035   0.527    0.896      0.246         0.858          0.287
+
+=== 6a. Cost assumptions (configs/costs.yaml) and what they imply =========
+missed fraud = amount; review = 5 $; legitimate payment blocked = 20 $ + 0 % of amount; review capacity = 1.0 % of each day's payments
+block instead of accept when p > c_block / (amount + c_block); review worth its cost when min(p x amount, (1-p) x c_block) > c_review:
+  amount    20 $: block above p = 0.500; review worth it from p = 0.250 (if capacity allows)
+  amount   100 $: block above p = 0.167; review worth it from p = 0.050 (if capacity allows)
+  amount   500 $: block above p = 0.038; review worth it from p = 0.010 (if capacity allows)
+  amount  2000 $: block above p = 0.010; review worth it from p = 0.003 (if capacity allows)
+
+=== 6b. Policies on validation (out-of-fold calibrated probabilities) =====
+                              total_cost_k$  fraud_loss_k$  review_cost_k$  false_block_cost_k$  reviews  blocks  frauds_stopped  good_customers_blocked fraud_$_stopped review_hit_rate
+  accept all                          406.9          406.9             0.0                  0.0        0       0               0                       0           0.0 %             NaN
+  top 1 % review (steps 2-4)          335.3          331.6             3.7                  0.0      735       0             635                       0          18.5 %          86.4 %
+  cost, raw scores                    162.9          140.8             3.7                 18.4      735    2144            1297                     921          65.4 %          10.1 %
+  cost, review only                   247.3          243.6             3.7                  0.0      735       0             357                       0          40.1 %          48.6 %
+  cost, calibrated                    150.0          107.5             3.7                 38.8      735    3345            1430                    1938          73.6 %           3.1 %
+(fraud amount in the block: 406.9 k$; payments: 74,657)
+
+=== 6c. Sensitivity on validation: each cost halved / doubled, capacity halved / doubled 
+                                    cost_policy_k$  top_share_k$  saving_k$  reviews  blocks  good_blocked
+  base                                       150.0         335.3      185.3    735.0 3,345.0       1,938.0
+  review x0.5                                148.1         333.4      185.3    735.0 3,345.0       1,938.0
+  review x2.0                                153.6         338.9      185.3    735.0 3,345.0       1,938.0
+  false_block_fixed x0.5                     121.3         335.3      214.0    735.0 6,028.0       4,388.0
+  false_block_fixed x2.0                     183.4         335.3      151.8    735.0 1,858.0         722.0
+  daily_review_capacity_share x0.5           154.8         376.4      221.5    362.0 3,696.0       2,276.0
+  daily_review_capacity_share x2.0           140.9         260.3      119.4  1,481.0 2,697.0       1,356.0
+
+=== 6d. FINAL TEST, measured once =========================================
+                              total_cost_k$  fraud_loss_k$  review_cost_k$  false_block_cost_k$  reviews  blocks  frauds_stopped  good_customers_blocked fraud_$_stopped review_hit_rate
+  accept all                          441.3          441.3             0.0                  0.0        0       0               0                       0           0.0 %             NaN
+  top 1 % review (steps 2-4)          376.5          372.5             4.0                  0.0      807       0             668                       0          15.6 %          82.8 %
+  cost, raw scores                    173.2          141.3             4.0                 27.8      807    2719            1398                    1391          68.0 %           8.7 %
+  cost, review only                   275.0          271.0             4.0                  0.0      807       0             359                       0          38.6 %          44.5 %
+  cost, calibrated                    171.3          114.1             4.0                 53.2      807    4158            1527                    2662          74.2 %           3.8 %
+(fraud amount in the block: 441.3 k$; payments: 82,325)
+
+paired cost differences on test, 95 % interval (300 customer-bootstrap draws), in k$:
+  cost, raw scores   - top 1 % review: -203.3 [-256.9, -159.8]
+  cost, review only  - top 1 % review: -101.5 [-136.5, -68.7]
+  cost, calibrated   - top 1 % review: -205.2 [-256.6, -160.2]
+
+=== 7a. SHAP: check and global importance by column (5,000 validation payments) 
+TreeSHAP in 28 s; base value (log-odds) -5.373 = probability 0.005
+additivity: max |base + sum of SHAP - raw score| = 3.85e-12
+rank agreement with step-4 gain importance (Spearman over 407 columns): 0.91
+top 20 columns (value_vs_shap_rho > 0: higher value -> pushes towards fraud; categorical: blank):
+                    mean_abs_shap  share  gain_rank  value_vs_shap_rho
+  C13                       0.318  0.054          8             -0.965
+  TransactionAmt            0.244  0.042          6              0.908
+  card2                     0.197  0.034          3             -0.125
+  p_email_provider          0.189  0.032         11                NaN
+  card6                     0.157  0.027         23                NaN
+  C5                        0.153  0.026         25             -0.736
+  C14                       0.137  0.023          2             -0.880
+  C1                        0.131  0.022          5              0.670
+  dist1                     0.127  0.022         20             -0.037
+  D1                        0.124  0.021         24             -0.851
+  card5                     0.120  0.021         15              0.681
+  device_brand              0.109  0.019         10                NaN
+  V70                       0.108  0.018         45             -0.835
+  C2                        0.101  0.017         27              0.868
+  D2                        0.099  0.017          9             -0.556
+  D15                       0.095  0.016         13             -0.670
+  D10                       0.087  0.015         18             -0.073
+  D4                        0.085  0.015         21             -0.792
+  C11                       0.083  0.014         16              0.770
+  M6                        0.081  0.014         46             -0.822
+
+=== 7b. SHAP by family of columns =========================================
+                        mean_abs_shap  share  n_columns
+  V (Vesta engineered)          0.458  0.173        339
+  D (time deltas)               0.433  0.163         15
+  C (counts)                    0.396  0.149         14
+  card                          0.346  0.131          5
+  amount & time                 0.257  0.097          3
+  e-mail                        0.226  0.085          2
+  M (match flags)               0.175  0.066          9
+  identity & device             0.154  0.058         16
+  address & distance            0.135  0.051          3
+  product                       0.068  0.026          1
+for comparison, share if members' mean |SHAP| were simply added (double counts opposite pushes): V (Vesta engineered) 34 %, C (counts) 19 %, D (time deltas) 13 %, card 10 %
+
+=== 7c. SHAP by correlation cluster (|rank r| >= 0.9, 20,000 training rows) 
+397 numeric columns -> 109 clusters (55 with 2+ columns, largest 123 columns); categorical columns kept alone
+top 15 groups:
+    6.3 %  C13                      1 col.  C13
+    4.8 %  TransactionAmt           1 col.  TransactionAmt
+    4.6 %  V70 (+5)                 6 col.  V29, V30, V69, V70, V90, V91
+    4.1 %  D1 (+1)                  2 col.  D1, D2
+    3.9 %  card2                    1 col.  card2
+    3.7 %  p_email_provider         1 col.  p_email_provider
+    3.1 %  card6                    1 col.  card6
+    3.0 %  C5                       1 col.  C5
+    2.7 %  C14                      1 col.  C14
+    2.6 %  C1                       1 col.  C1
+    2.5 %  dist1                    1 col.  dist1
+    2.4 %  card5                    1 col.  card5
+    2.1 %  M3 (+14)                15 col.  D11, M1, M2, M3, V1, V2, V3, V4 ...
+    2.1 %  device_brand             1 col.  device_brand
+    2.1 %  V258 (+122)            123 col.  has_identity, C8, C10, id_01, id_02, id_05, id_06, id_11 ...
+
+=== 7d. Local explanations: 3 test payments ===============================
+highest-scored fraud (alert, correct): TransactionID 3534449, amount 150.00 $, ProductCD H, raw score 1.000, calibrated 1.000, decision block, label 1
+  base -5.37 + contributions +15.08 = log-odds +9.70; the 8 largest contributions:
+       value  shap
+  V149   6.0 1.258
+  V201   6.0 0.993
+  C14    0.0 0.927
+  C13    0.0 0.894
+  V156   6.0 0.834
+  V256   3.0 0.810
+  C1     6.0 0.742
+  C11    6.0 0.647
+highest-scored legitimate payment (false alarm): TransactionID 3551698, amount 76.54 $, ProductCD C, raw score 0.998, calibrated 0.997, decision block, label 0
+  base -5.37 + contributions +11.62 = log-odds +6.25; the 8 largest contributions:
+                 value  shap
+  C13              1.0 1.053
+  C1               9.0 0.996
+  V201             3.0 0.982
+  C11              6.0 0.552
+  C4               3.0 0.545
+  card6         credit 0.454
+  C8               5.0 0.446
+  device_brand      SM 0.388
+largest missed fraud (not in the top 1 %): TransactionID 3550264, amount 3,133.06 $, ProductCD W, raw score 0.016, calibrated 0.031, decision review, label 1
+  base -5.37 + contributions +1.27 = log-odds -4.10; the 8 largest contributions:
+                       value   shap
+  card6               credit  0.370
+  TransactionAmt     3133.06  0.327
+  C13                    1.0  0.323
+  card4             discover  0.287
+  p_email_provider     gmail  0.218
+  C5                     1.0 -0.216
+  V70                    1.0 -0.214
+  card2                327.0  0.193
+
+=== 8. Output =============================================================
+written data/interim/p2a_05_decisions.parquet (156,982 rows; validation probabilities are out-of-fold)
+lightgbm 4.7.0; run time 0.9 min

@@ -112,7 +112,10 @@ def model_frame(df: pd.DataFrame, columns: list[str], cat_dtypes: dict[str, pd.C
     for col in columns:
         if col in cat_dtypes:
             values = df[col].astype("object").where(df[col].notna(), MISSING_TOKEN).astype(str)
-            data[col] = values.astype(cat_dtypes[col])  # unseen value -> NaN
+            known = values.isin(cat_dtypes[col].categories)
+            # unseen value -> NaN, explicitly: pandas 3 warns (and a later version will fail) if astype meets a value
+            # outside the category list (this was the 1 warning of the step-4 test run)
+            data[col] = values.where(known).astype(cat_dtypes[col])
         else:
             data[col] = pd.to_numeric(df[col], errors="coerce").astype("float32")
     return pd.DataFrame(data, index=df.index)  # built in one go (adding 450 columns one by one is slow)

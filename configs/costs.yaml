@@ -1,4 +1,5 @@
-# Explicit, assumed unit costs (EUR). Sensitivity: x0.5 and x2.
+# Explicit, assumed unit costs, in USD (IEEE-CIS amounts are in USD). Never learned from data.
+# Step 6 (scripts/p2a_05_calibration_decision_shap.py) shows the result with each cost halved and doubled.
 missed_fraud: amount          # full transaction amount, no recovery assumed
 review: 5.0
 false_block_fixed: 20.0
