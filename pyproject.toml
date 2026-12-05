@@ -35,8 +35,9 @@ packages = ["src/fincrime"]
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-# The prototype scripts are kept frozen for reference (results quoted in the notes); they are not linted.
-extend-exclude = ["notebooks/prototype"]
+# notebooks/ holds exploration scripts and the frozen prototype (results quoted in the notes): not linted.
+# The project code (src, scripts, tests) is.
+extend-exclude = ["notebooks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]

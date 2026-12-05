@@ -5,3 +5,4 @@ review: 5.0
 false_block_fixed: 20.0
 false_block_share_of_amount: 0.0
 daily_review_capacity_share: 0.01
+max_good_block_share: 0.001   # at most 1 legitimate payment in 1,000 declined without review (business tolerance)

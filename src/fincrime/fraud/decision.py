@@ -28,6 +28,17 @@ action without review) - c_review. The others fall back to accept or block, whic
 per month: a queue cannot be carried over for weeks. Simplification: the day's capacity is computed from the day's
 total number of payments, known only at the end of the day; a live system would use a running quota.
 
+A limit on blocking good customers (added after the first run)
+-------------------------------------------------------------
+With a false block costing only 20 $ fixed, the cheapest policy blocks any payment where p x amount exceeds about
+20 $: on the first run it blocked 5 % of all test payments, 64 % of them legitimate. Cheapest on paper, unacceptable
+in practice: a bank also watches the share of good customers it declines (complaints, churn, regulator). Two ways to
+encode that: raise the cost of a false block, or add a constraint. The constraint is easier to defend because it is
+stated in the business's own terms ("at most 1 good payment in 1,000 declined"). It is implemented as a floor on the
+probability: block only when p >= floor. The floor is chosen on validation as the LOWEST floor whose share of
+legitimate payments blocked is within the tolerance (configs/costs.yaml: max_good_block_share), then applied once to
+test. Payments that may no longer be blocked fall back to review (if capacity allows) or accept.
+
 What is NOT modelled: the delay a review imposes on a good customer, partial recoveries, fraud that adapts to the
 policy, analyst errors. Each would change the numbers, not the method.
 """
@@ -56,6 +67,7 @@ class Costs:
     false_block_fixed: float = 20.0
     false_block_share_of_amount: float = 0.0
     daily_review_capacity_share: float = 0.01
+    max_good_block_share: float = 0.001
 
     @classmethod
     def from_yaml(cls, path: str = "configs/costs.yaml") -> Costs:
@@ -67,6 +79,7 @@ class Costs:
             false_block_fixed=float(cfg["false_block_fixed"]),
             false_block_share_of_amount=float(cfg.get("false_block_share_of_amount", 0.0)),
             daily_review_capacity_share=float(cfg["daily_review_capacity_share"]),
+            max_good_block_share=float(cfg.get("max_good_block_share", 0.001)),
         )
 
     def scaled(self, **factors: float) -> Costs:
@@ -85,12 +98,17 @@ def expected_costs(p: np.ndarray, amount: np.ndarray, costs: Costs) -> np.ndarra
 
 
 def decide(
-    p: np.ndarray, amount: np.ndarray, day: np.ndarray, costs: Costs, allow_block: bool = True
+    p: np.ndarray, amount: np.ndarray, day: np.ndarray, costs: Costs, allow_block: bool = True,
+    block_floor: float = 0.0,
 ) -> np.ndarray:
-    """Cheapest action per payment, with at most `daily_review_capacity_share` of each day's payments reviewed."""
+    """Cheapest action per payment, with at most `daily_review_capacity_share` of each day's payments reviewed.
+
+    block_floor: blocking is only allowed when p >= block_floor (0 = no limit).
+    """
     exp = expected_costs(p, amount, costs)
     if not allow_block:
         exp[:, BLOCK] = np.inf
+    exp[np.asarray(p) < block_floor, BLOCK] = np.inf
     no_review = np.where(exp[:, BLOCK] < exp[:, ACCEPT], BLOCK, ACCEPT)
     best_no_review = np.minimum(exp[:, ACCEPT], exp[:, BLOCK])
     saving = best_no_review - exp[:, REVIEW]  # > 0: a review is worth its cost
@@ -103,6 +121,31 @@ def decide(
         keep = wanted[np.argsort(-saving[wanted], kind="stable")[:capacity]]  # largest savings first
         actions[keep] = REVIEW
     return actions
+
+
+def choose_block_floor(
+    p: np.ndarray, y: np.ndarray, amount: np.ndarray, day: np.ndarray, costs: Costs,
+    floors: tuple[float, ...] = (0.0, 0.1, 0.2, 0.3, 0.5, 0.7, 0.8, 0.9, 0.95, 0.99),
+) -> tuple[float, pd.DataFrame]:
+    """Lowest floor whose share of legitimate payments blocked is <= costs.max_good_block_share (on labelled data).
+
+    Lowest, because among the floors that respect the tolerance, a lower floor blocks more frauds; the table shows
+    the whole trade-off (cost vs good customers blocked) so the tolerance itself can be discussed.
+    """
+    y = np.asarray(y)
+    rows = {}
+    for f in floors:
+        a = decide(p, amount, day, costs, block_floor=f)
+        cost = realised_cost(y, amount, a, costs).sum()
+        good_blocked = int(((a == BLOCK) & (y == 0)).sum())
+        rows[f] = {"total_cost": cost, "blocks": int((a == BLOCK).sum()), "good_blocked": good_blocked,
+                   "good_block_share": good_blocked / max(1, int((y == 0).sum())),
+                   "frauds_stopped": int(((a != ACCEPT) & (y == 1)).sum())}
+    table = pd.DataFrame(rows).T
+    table.index.name = "block_floor"
+    ok = table.index[table["good_block_share"] <= costs.max_good_block_share]
+    chosen = float(ok.min()) if len(ok) else float("inf")  # inf = never block
+    return chosen, table
 
 
 def top_share_review(score: np.ndarray, day: np.ndarray, share: float) -> np.ndarray:

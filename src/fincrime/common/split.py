@@ -100,4 +100,5 @@ class TemporalSplit:
     def split(self, df: pd.DataFrame, day_col: str = "day") -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         """(train, valid, test) row subsets. Buffer rows are dropped. Original row order is kept inside each block."""
         block = self.assign(df[day_col])
-        return tuple(df[block == name] for name in BLOCKS)  # type: ignore[return-value]
+        train, valid, test = (df[block == name] for name in BLOCKS)
+        return train, valid, test  # explicit 3-tuple: mypy checks the return type without a "type: ignore"

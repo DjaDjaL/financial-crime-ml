@@ -110,8 +110,31 @@ paired cost differences on test, 95 % interval (300 customer-bootstrap draws), i
   cost, review only  - top 1 % review: -101.5 [-136.5, -68.7]
   cost, calibrated   - top 1 % review: -205.2 [-256.6, -160.2]
 
+=== 6e. Limit on good customers blocked: block only when p >= floor (chosen on validation) 
+tolerance (configs/costs.yaml): at most 0.10 % of legitimate payments blocked; lowest floor that respects it is chosen
+               total_cost_k$  blocks  good_blocked good_block_share  frauds_stopped
+  block_floor                                                                      
+  0.00                 150.0 3,345.0       1,938.0          2.687 %         1,430.0
+  0.10                 155.7 2,754.0       1,400.0          1.941 %         1,395.0
+  0.20                 171.0 1,946.0         745.0          1.033 %         1,295.0
+  0.30                 177.5 1,564.0         456.0          0.632 %         1,220.0
+  0.50                 190.2 1,155.0         213.0          0.295 %         1,095.0
+  0.70                 203.8   876.0         101.0           0.14 %           976.0
+  0.80                 209.2   728.0          63.0          0.087 %           899.0
+  0.90                 215.5   559.0          38.0          0.053 %           794.0
+  0.95                 221.0   417.0          20.0          0.028 %           693.0
+  0.99                 232.6   179.0           6.0          0.008 %           499.0
+chosen floor: 0.8
+FINAL TEST, measured once:
+                               total_cost_k$  fraud_loss_k$  review_cost_k$  false_block_cost_k$  reviews  blocks  frauds_stopped  good_customers_blocked fraud_$_stopped review_hit_rate
+  top 1 % review (steps 2-4)           376.5          372.5             4.0                  0.0      807       0             668                       0          15.6 %          82.8 %
+  cost, calibrated (no floor)          171.3          114.1             4.0                 53.2      807    4158            1527                    2662          74.2 %           3.8 %
+  cost, calibrated, floor 0.8          236.6          230.4             4.0                  2.2      807     831             934                     108          47.8 %          26.1 %
+legitimate payments blocked on test: 108 of 79,457 (0.136 %)
+paired cost difference vs top 1 % review, in k$: -139.9 [-176.7, -103.0]
+
 === 7a. SHAP: check and global importance by column (5,000 validation payments) 
-TreeSHAP in 28 s; base value (log-odds) -5.373 = probability 0.005
+TreeSHAP in 27 s; base value (log-odds) -5.373 = probability 0.005
 additivity: max |base + sum of SHAP - raw score| = 3.85e-12
 rank agreement with step-4 gain importance (Spearman over 407 columns): 0.91
 top 20 columns (value_vs_shap_rho > 0: higher value -> pushes towards fraud; categorical: blank):
@@ -207,4 +230,4 @@ largest missed fraud (not in the top 1 %): TransactionID 3550264, amount 3,133.0
 
 === 8. Output =============================================================
 written data/interim/p2a_05_decisions.parquet (156,982 rows; validation probabilities are out-of-fold)
-lightgbm 4.7.0; run time 0.9 min
+lightgbm 4.7.0; run time 0.8 min

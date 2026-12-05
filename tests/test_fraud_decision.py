@@ -12,6 +12,7 @@ from fincrime.fraud.decision import (
     BLOCK,
     REVIEW,
     Costs,
+    choose_block_floor,
     decide,
     expected_costs,
     realised_cost,
@@ -70,3 +71,15 @@ def test_costs_from_repository_config_and_scaling():
     assert costs.review > 0 and 0 < costs.daily_review_capacity_share < 1
     assert costs.scaled(review=2.0).review == 2 * costs.review
     assert costs.scaled(review=2.0).false_block_fixed == costs.false_block_fixed
+
+
+def test_block_floor_limits_good_customers_blocked():
+    p, amount, day = _data()
+    rng = np.random.default_rng(2)
+    y = (rng.random(len(p)) < p).astype(int)
+    costs = Costs(max_good_block_share=0.002)
+    floor, table = choose_block_floor(p, y, amount, day, costs)
+    assert table.loc[floor, "good_block_share"] <= 0.002
+    assert table["good_blocked"].is_monotonic_decreasing  # a higher floor never blocks more good payments
+    actions = decide(p, amount, day, costs, block_floor=floor)
+    assert np.all(p[actions == BLOCK] >= floor)

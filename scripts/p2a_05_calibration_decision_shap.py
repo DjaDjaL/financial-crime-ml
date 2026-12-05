@@ -16,6 +16,8 @@ Protocol, fixed BEFORE seeing any result
   tune, so validation is used to compare it with simpler policies and to test the sensitivity to each cost.
   On validation the probabilities are OUT-OF-FOLD (each half calibrated by the other half), so the comparison is
   not flattered by an in-sample calibration. Then one measurement on test, with paired customer-bootstrap intervals.
+  Section 6e (added after the first run, which blocked 5 % of payments) adds a business tolerance on good customers
+  blocked; its only parameter, a probability floor for blocking, is chosen on validation and applied once to test.
 - Step 7, SHAP: on a random sample of 5,000 validation payments (global) and on 3 test payments (local).
 Amounts are in US dollars (Official, Vesta: TransactionAmt is the payment amount in USD), so all costs are in USD.
 """
@@ -41,6 +43,7 @@ from fincrime.fraud.decision import (
     REVIEW,
     Costs,
     accept_vs_block_threshold,
+    choose_block_floor,
     decide,
     realised_cost,
     summary_table,
@@ -193,6 +196,31 @@ def main() -> None:
         lo, hi = np.nanpercentile(boot, [2.5, 97.5])
         rep.log(f"  {name:<18} - top 1 % review: {diff.sum() / 1000:+,.1f} [{lo / 1000:+,.1f}, {hi / 1000:+,.1f}]")
 
+    rep.section("6e. Limit on good customers blocked: block only when p >= floor (chosen on validation)")
+    rep.log(f"tolerance (configs/costs.yaml): at most {100 * costs.max_good_block_share:.2f} % of legitimate "
+            "payments blocked; lowest floor that respects it is chosen")
+    floor, floor_table = choose_block_floor(p_va_oof, y_va, amt_va, day_va, costs)
+    shown = floor_table.copy()
+    shown["total_cost"] = shown["total_cost"] / 1000
+    shown["good_block_share"] = (100 * shown["good_block_share"]).round(3).astype(str) + " %"
+    show(rep, shown.rename(columns={"total_cost": "total_cost_k$"}), 1)
+    rep.log(f"chosen floor: {floor}")
+    a_floor_te = decide(p_te, amt_te, day_te, costs, block_floor=floor)
+    pol_floor = {"top 1 % review (steps 2-4)": pol_te["top 1 % review (steps 2-4)"],
+                 "cost, calibrated (no floor)": pol_te["cost, calibrated"],
+                 f"cost, calibrated, floor {floor}": a_floor_te}
+    rep.log("FINAL TEST, measured once:")
+    show(rep, money_table(summary_table(y_te, amt_te, pol_floor, costs)), 1)
+    n_good = int((y_te == 0).sum())
+    rep.log(f"legitimate payments blocked on test: {int(((a_floor_te == BLOCK) & (y_te == 0)).sum()):,} of "
+            f"{n_good:,} ({100 * ((a_floor_te == BLOCK) & (y_te == 0)).sum() / n_good:.3f} %)")
+    diff = realised_cost(y_te, amt_te, a_floor_te, costs) - base
+    boot = cluster_bootstrap(groups, lambda idx, d=diff: float(d[idx].sum()), n_boot=N_BOOT)
+    lo, hi = np.nanpercentile(boot, [2.5, 97.5])
+    rep.log(f"paired cost difference vs top 1 % review, in k$: {diff.sum() / 1000:+,.1f} [{lo / 1000:+,.1f}, "
+            f"{hi / 1000:+,.1f}]")
+    actions_te = a_floor_te  # the policy kept for the local explanations and the output file
+
     # ================================================================================================ STEP 7
     rep.section("7a. SHAP: check and global importance by column (5,000 validation payments)")
     sample = valid.sample(n=min(SHAP_SAMPLE, len(valid)), random_state=0).index
@@ -250,7 +278,6 @@ def main() -> None:
         "largest missed fraud (not in the top 1 %)": np.flatnonzero(~in_top & (y_te == 1))[
             np.argmax(amt_te[~in_top & (y_te == 1)])],
     }
-    actions_te = pol_te["cost, calibrated"]
     for label, i in cases.items():
         row = x_te.iloc[[i]]
         sv, bv = shap_values(booster, row)
@@ -265,7 +292,8 @@ def main() -> None:
     rep.section("8. Output")
     out = pd.concat([
         pd.DataFrame({ID_COL: valid[ID_COL].to_numpy(), "block": "valid", "score": s_va, "p_calibrated": p_va_oof,
-                      "action": pd.Series(pol_va["cost, calibrated"]).map(ACTION_NAMES).to_numpy()}),
+                      "action": pd.Series(decide(p_va_oof, amt_va, day_va, costs, block_floor=floor))
+                      .map(ACTION_NAMES).to_numpy()}),
         pd.DataFrame({ID_COL: test[ID_COL].to_numpy(), "block": "test", "score": s_te, "p_calibrated": p_te,
                       "action": pd.Series(actions_te).map(ACTION_NAMES).to_numpy()}),
     ])
