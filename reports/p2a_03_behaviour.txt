@@ -1,0 +1,144 @@
+loaded data/interim/ieee_clean.parquet: 590,540 rows
+
+=== 1a. Re-deriving D1: is 'day - D' constant within a provisional customer key? (train) 
+       groups  raw_constant  day_minus_D_constant  within_1_day
+  D1    26521         0.230                 0.269         0.276
+  D2    14420         0.001                 0.512         0.514
+  D3    14922         0.013                 0.012         0.026
+  D4    21914         0.114                 0.176         0.306
+  D5    15794         0.014                 0.011         0.022
+  D6      668         0.317                 0.147         0.241
+  D7      300         0.097                 0.083         0.130
+  D8     3316         0.001                 0.087         0.105
+  D9     3316         0.037                 0.002         0.052
+  D10   22161         0.127                 0.157         0.273
+  D11   16351         0.122                 0.171         0.282
+  D12     320         0.347                 0.062         0.156
+  D13     283         0.473                 0.170         0.329
+  D14     839         0.514                 0.097         0.176
+  D15   21902         0.093                 0.185         0.329
+
+=== 1b. Re-deriving D9: is D9 x 24 the hour of the day? (train) ===========
+rows with D9: 56,288 (13.58 % of train); D9 range [0.0000, 0.9583]
+most frequent shifts (our hour - floor(D9 x 24)) mod 24, share of rows:
+  shift  1 h: 67.29 %
+  shift  0 h: 32.71 %
+
+=== 1c. DeviceType missing, with and without an identity row (train) ======
+identity row present : DeviceType missing in 2.29 % of 110,100 rows
+no identity row      : DeviceType missing in 100.00 % of 304,442 rows
+
+=== 2. Behavioural features (past only, no labels) ========================
+16 features built on 590,540 rows in 2.9 s
+on train: share of rows with a value, median, 90th percentile:
+                          filled  median     p90
+  uid_n_prev_all            1.00    1.00   10.00
+  uid_n_prev_1h             1.00    0.00    1.00
+  uid_n_prev_24h            1.00    0.00    3.00
+  uid_n_prev_7d             1.00    0.00    4.00
+  uid_amt_mean_prev         0.60   77.67  239.00
+  uid_amt_ratio             0.60    0.99    2.03
+  uid_hours_since_prev      0.60   24.85  630.46
+  card1_n_prev_all          1.00  218.00 2620.00
+  card1_n_prev_1h           1.00    0.00    4.00
+  card1_n_prev_24h          1.00    5.00   50.00
+  card1_n_prev_7d           1.00   35.00  334.00
+  card1_amt_mean_prev       0.97  114.13  208.48
+  card1_amt_ratio           0.97    0.67    2.18
+  card1_hours_since_prev    0.97    1.50   74.77
+  uid_new_email             0.84    1.00    1.00
+  uid_new_device            0.22    1.00    1.00
+
+fraud rate by bucket (train):
+uid_n_prev_24h:
+                    rows  fraud_rate
+  uid_n_prev_24h                    
+  0               290817       0.024
+  1                55764       0.049
+  2-4              41497       0.067
+  5+               26464       0.078
+uid_hours_since_prev:
+                          rows  fraud_rate
+  uid_hours_since_prev                    
+  no value              164994       0.026
+  <1h                    66942       0.068
+  1-24h                  56783       0.053
+  1-30d                 107789       0.023
+  >30d                   18034       0.009
+uid_amt_ratio:
+                   rows  fraud_rate
+  uid_amt_ratio                    
+  no value       164994       0.026
+  <0.5x           41460       0.036
+  0.5-2x         181796       0.042
+  2-10x           24788       0.040
+  >10x             1504       0.039
+uid_new_email:
+                   rows  fraud_rate
+  uid_new_email                    
+  no value        64464       0.030
+  seen before    173743       0.044
+  new            176335       0.029
+uid_new_device:
+                    rows  fraud_rate
+  uid_new_device                    
+  no value        323029       0.026
+  seen before      28218       0.095
+  new              63295       0.056
+card1_n_prev_24h:
+                      rows  fraud_rate
+  card1_n_prev_24h                    
+  0-9               249311       0.034
+  10-99             153881       0.038
+  100-999            11350       0.018
+
+=== 3. Logistic settings chosen on validation (step-2 inputs) =============
+C = 0.1   min_frequency = 1000 : valid PR-AUC 0.4039 (13 s)
+C = 1.0   min_frequency = 1000 : valid PR-AUC 0.4039 (12 s)
+C = 10.0  min_frequency = 1000 : valid PR-AUC 0.4031 (11 s)
+C = 1.0   min_frequency = 100  : valid PR-AUC 0.4048 (16 s)
+C = 1.0   min_frequency = 500  : valid PR-AUC 0.4030 (13 s)
+kept: C = 1.0, min_frequency = 100
+
+=== 4. Does behaviour help? Logistic with vs without behavioural features (VALIDATION) 
+validation: 74,657 rows, 41,096 distinct customers (uid), base rate 3.40 %
+                            n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  logistic (step 2)     74657      0.034   0.405    0.855      0.230         0.783          0.294
+  logistic + behaviour  74657      0.034   0.415    0.859      0.234         0.796          0.294
+
+paired gain (with - without), 95 % interval by customer bootstrap (300 draws):
+  PR-AUC:          +0.0101  [+0.0041, +0.0167]
+  recall at 1 %:   +0.0039  [-0.0031, +0.0089]
+  logistic (step 2)     recall at 1 % interval: [0.212, 0.252]
+  logistic + behaviour  recall at 1 % interval: [0.216, 0.255]
+
+by customer segment (segments from train keys and labels only):
+logistic (step 2):
+                        n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  new               40316      0.044   0.477    0.872      0.197         0.868          0.227
+  known_no_fraud    32934      0.001   0.096    0.606      0.095         0.006          1.000
+  known_with_fraud   1407      0.528   0.752    0.718      0.019         1.000          0.019
+logistic + behaviour:
+                        n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  new               40316      0.044   0.488    0.873      0.201         0.886          0.227
+  known_no_fraud    32934      0.001   0.096    0.646      0.095         0.006          1.000
+  known_with_fraud   1407      0.528   0.736    0.699      0.019         1.000          0.019
+
+behavioural inputs, largest coefficients (standardised inputs; read correlated ones together):
+  +0.500  counts_deltas__card1_n_prev_all
+  -0.394  counts_deltas__card1_n_prev_7d
+  +0.319  counts_deltas__uid_n_prev_7d
+  +0.286  plain__missingindicator_uid_new_email
+  -0.206  counts_deltas__uid_n_prev_24h
+  -0.108  counts_deltas__card1_n_prev_24h
+  +0.101  counts_deltas__uid_n_prev_all
+  +0.098  counts_deltas__card1_amt_mean_prev
+  -0.096  counts_deltas__uid_n_prev_1h
+  +0.090  plain__uid_new_device
+  -0.082  plain__uid_partial
+  -0.081  counts_deltas__card1_hours_since_prev
+
+=== 5. Output =============================================================
+written data/interim/ieee_behaviour.parquet: 590,540 rows x 17 columns
+test block not used in this step (kept for the final comparison of step 4)
+pandas 3.1.2; run time 167 s
