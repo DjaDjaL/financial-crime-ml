@@ -1,0 +1,79 @@
+torch 2.15.0+cpu; train 414,542 | valid 74,657 | test 82,325 rows
+
+=== 1. Inputs =============================================================
+149 inputs per payment after preparation (fitted on 399,942 legitimate train rows)
+share of input values clipped at +/-5 standard deviations (valid): 0.13 %
+
+=== 2. Training on legitimate training payments ===========================
+trained in 34 s; epochs run: 20; best held-out loss 0.0795
+         train_loss  holdout_loss
+  epoch                          
+  1          0.2520        0.1426
+  2          0.1264        0.1150
+  3          0.1084        0.1029
+  4          0.0995        0.0966
+  5          0.0944        0.0927
+  6          0.0911        0.0900
+  7          0.0888        0.0878
+  8          0.0872        0.0867
+  9          0.0860        0.0856
+  10         0.0851        0.0847
+  11         0.0843        0.0840
+  12         0.0836        0.0832
+  13         0.0830        0.0829
+  14         0.0826        0.0823
+  15         0.0821        0.0820
+  16         0.0817        0.0814
+  17         0.0812        0.0812
+  18         0.0807        0.0805
+  19         0.0802        0.0798
+  20         0.0796        0.0795
+architecture 149 -> 64 -> 16 -> 64 -> 149; 21,413 weights
+
+=== 3. Anomaly score = reconstruction error, vs supervised models =========
+valid (base rate 3.40 %):
+                   n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  autoencoder  74657      0.034   0.095    0.711      0.045         0.154          0.294
+  logistic     74657      0.034   0.404    0.855      0.229         0.780          0.294
+  LightGBM     74657      0.034   0.572    0.914      0.266         0.905          0.294
+  autoencoder PR-AUC 95 % interval (customer bootstrap): [0.082, 0.111]
+  median reconstruction error: legitimate 0.075, fraud 0.120 (x1.61)
+test (base rate 3.48 %):
+                   n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  autoencoder  82325      0.035   0.076    0.705      0.006         0.022          0.287
+  logistic     82325      0.035   0.428    0.863      0.228         0.796          0.287
+  LightGBM     82325      0.035   0.527    0.896      0.246         0.858          0.287
+  autoencoder PR-AUC 95 % interval (customer bootstrap): [0.057, 0.116]
+  median reconstruction error: legitimate 0.074, fraud 0.116 (x1.56)
+test by customer segment (autoencoder):
+                        n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  new               54881      0.044   0.085    0.690      0.005         0.024          0.228
+  known_no_fraud    26519      0.002   0.016    0.806      0.125         0.019          1.000
+  known_with_fraud    925      0.451   0.459    0.458      0.019         0.889          0.022
+
+=== 4. Fully unsupervised variant: trained on ALL training payments, no label at all (validation) 
+epochs run: 20
+                     n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  AE legit-only  74657      0.034   0.095    0.711      0.045         0.154          0.294
+  AE all rows    74657      0.034   0.072    0.691      0.035         0.121          0.294
+
+=== 5. Complementarity with LightGBM (test, top 1 % alerts of each) =======
+2,868 frauds; LightGBM top 1 % catches 706, autoencoder top 1 % catches 18; both 13; autoencoder only 5
+rank correlation between the two scores (Spearman): 0.169
+
+=== 6. What looks abnormal: inputs whose error is most raised for frauds (validation) 
+  x11.39  counts_deltas__D12
+  x11.23  counts_deltas__C7
+  x 8.41  counts_deltas__missingindicator_D7
+  x 8.14  counts_deltas__C14
+  x 5.90  counts_deltas__D6
+  x 5.60  counts_deltas__D7
+  x 5.22  counts_deltas__C13
+  x 5.20  counts_deltas__C4
+  x 5.02  counts_deltas__C8
+  x 5.00  counts_deltas__missingindicator_D13
+  x 4.85  counts_deltas__missingindicator_D12
+  x 4.82  counts_deltas__missingindicator_D6
+
+=== 7. Output =============================================================
+written data/interim/p2a_04b_scores.parquet; run time 1.8 min

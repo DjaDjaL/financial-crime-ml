@@ -87,3 +87,22 @@ def test_novelty_flags():
 
 def test_feature_names_match_columns():
     assert list(build_behaviour_features(make_history(50)).columns) == behaviour_feature_names()
+
+
+def test_novelty_is_empty_without_history_and_geo_ratio():
+    df = pd.DataFrame(
+        {
+            "TransactionDT": [10, 20, 30],
+            "TransactionAmt": [10.0, 1000.0, 100.0],
+            "uid": ["a", "a", "a"],
+            "card1": [1, 1, 1],
+            "P_emaildomain": ["gmail.com", "gmail.com", "yahoo.com"],
+            "DeviceInfo": [None, None, None],
+        }
+    )
+    f = build_behaviour_features(df)
+    assert np.isnan(f["uid_new_email"].iloc[0])  # first payment: no history, so no novelty
+    assert f["uid_new_email"].iloc[1] == 0 and f["uid_new_email"].iloc[2] == 1  # known customer changes e-mail
+    # third payment: arithmetic mean of (10, 1000) = 505 -> ratio 0.198; geometric mean = 100 -> ratio 1.0
+    assert f["uid_amt_ratio"].iloc[2] == pytest.approx(100 / 505, rel=1e-5)
+    assert f["uid_amt_ratio_geo"].iloc[2] == pytest.approx(1.0, rel=1e-5)

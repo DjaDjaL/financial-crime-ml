@@ -1,0 +1,20 @@
+
+=== 1. Expanding-window cross-validation: logistic (step 2) vs LightGBM B =
+fold 1 done (LightGBM 1.0 min)
+fold 2 done (LightGBM 1.5 min)
+fold 3 done (LightGBM 3.1 min)
+                                      train_rows  valid_base_rate  logistic_pr_auc  lgbm_pr_auc   gap  lgbm_trees
+  fold 1: train 1-60, valid 64-90         223738            0.040            0.453        0.612 0.159         267
+  fold 2: train 1-90, valid 94-120        315927            0.041            0.469        0.592 0.123         472
+  fold 3: train 1-120, valid 124-150      414542            0.034            0.404        0.579 0.175        1201
+gap LightGBM - logistic: mean +0.152, min +0.123, max +0.175
+note: each fold's validation month also chose the number of trees (slightly optimistic, as in step 4)
+
+=== 2. Buffer sensitivity: validation fixed on days 124-150, logistic + behaviour 
+                  train_last_day  pr_auc  share_new  pr_auc_new  share_known_no_fraud  pr_auc_known_no_fraud  share_known_with_fraud  pr_auc_known_with_fraud
+  buffer  0 days             123   0.414      0.526       0.480                 0.454                  0.175                   0.020                    0.748
+  buffer  3 days             120   0.414      0.540       0.488                 0.441                  0.096                   0.019                    0.741
+  buffer  7 days             116   0.412      0.558       0.483                 0.425                  0.101                   0.017                    0.702
+  buffer 14 days             109   0.408      0.584       0.473                 0.401                  0.054                   0.014                    0.655
+  buffer 30 days              93   0.406      0.638       0.466                 0.350                  0.084                   0.012                    0.640
+run time 8.4 min

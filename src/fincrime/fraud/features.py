@@ -100,7 +100,7 @@ def is_new_value(keys: pd.Series, values: pd.Series, t_seconds: np.ndarray) -> n
     first_seen = frame.groupby(["k", "v"], dropna=True, sort=False)["t"].transform("min")
     new = (frame["t"] == first_seen).astype("float64")
     new[frame["v"].isna().to_numpy()] = np.nan
-    return new.to_numpy()
+    return new.to_numpy(copy=True)  # writable copy (pandas copy-on-write can return read-only views)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -116,6 +116,13 @@ def is_new_value(keys: pd.Series, values: pd.Series, t_seconds: np.ndarray) -> n
 # For uid only (card1 groups many cards, so "new for card1" would mean little):
 # - uid_new_email: purchaser e-mail domain never seen before for this customer (NaN if e-mail missing);
 # - uid_new_device: DeviceInfo never seen before for this customer (NaN if missing, i.e. most rows without identity).
+#   Step-4 correction: both flags are NaN when the customer has NO earlier payment. Step 3 showed that otherwise
+#   every customer's first payment counted as "new", so the flag mostly meant "first payment" (and looked LESS risky).
+#   Now "new" only means "a known customer changes e-mail / device".
+# - uid_amt_ratio_geo (added in step 4): amount / GEOMETRIC mean of the customer's earlier amounts
+#   (= exp of the mean of log amounts). One huge past payment (fraud or not) inflates the arithmetic mean and makes
+#   later payments look normal; the geometric mean is much less sensitive to it (log compresses large values), and it
+#   is still computed with cumulative sums. A true median would resist even better but needs sorting per customer.
 # Partial uids (step 1: about 11 % of rows) can merge several customers; their features are noisier, and the model
 # also receives `uid_partial` so it can learn to trust them less.
 
@@ -127,7 +134,7 @@ def behaviour_feature_names() -> list[str]:
     for k in KEYS:
         names += [f"{k}_n_prev_all"] + [f"{k}_n_prev_{w}" for w in WINDOWS_SECONDS]
         names += [f"{k}_amt_mean_prev", f"{k}_amt_ratio", f"{k}_hours_since_prev"]
-    return names + ["uid_new_email", "uid_new_device"]
+    return names + ["uid_amt_ratio_geo", "uid_new_email", "uid_new_device"]
 
 
 def build_behaviour_features(
@@ -148,6 +155,14 @@ def build_behaviour_features(
         out[f"{k}_amt_mean_prev"] = mean_prev
         out[f"{k}_amt_ratio"] = amount / mean_prev
         out[f"{k}_hours_since_prev"] = (t - prev_t) / 3_600
-    out["uid_new_email"] = is_new_value(df["uid"], df["P_emaildomain"], t)
-    out["uid_new_device"] = is_new_value(df["uid"], df["DeviceInfo"], t)
+    log_amt = np.log(amount)  # amounts are strictly positive (step-1 data contract)
+    n_uid, sum_log, _ = window_stats(df["uid"], t, log_amt, None)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        geo_mean_prev = np.where(n_uid > 0, np.exp(sum_log / n_uid), np.nan)
+    out["uid_amt_ratio_geo"] = amount / geo_mean_prev
+    no_history = out["uid_n_prev_all"].to_numpy() == 0
+    for name, col in (("uid_new_email", "P_emaildomain"), ("uid_new_device", "DeviceInfo")):
+        flag = is_new_value(df["uid"], df[col], t)
+        flag[no_history] = np.nan  # first payment of a customer: "new" would mean nothing
+        out[name] = flag
     return out.astype("float32")

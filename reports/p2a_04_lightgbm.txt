@@ -1,0 +1,112 @@
+loaded data/interim/ieee_clean.parquet; behavioural features recomputed (17 columns) and saved to data/interim/ieee_behaviour.parquet
+train 414,542 | valid 74,657 | test 82,325 rows
+
+=== 1. Small checks left open =============================================
+1a. share of D9 rows where our hour = D9 x 24 + 1 h, by 10-day period:
+  d1-10: 66% | d11-20: 67% | d21-30: 67% | d31-40: 68% | d41-50: 69% | d51-60: 67% | d61-70: 68% | d71-80: 66% | d81-90: 69% | d91-100: 68% | d101-110: 67% | d111-120: 66% | d121-130: 66% | d131-140: 69% | d141-150: 65% | d151-160: 69% | d161-170: 66% | d171-180: 66% | d181-190: 70%
+1b. distinct values on train: card1 12,251, card2 500, card3 105, card5 110, addr1 318, addr2 67
+1c. uid_new_email (corrected): new 33,778 rows 3.37 %, no value 207,021 rows 2.83 %, seen before 173,743 rows 4.38 %
+1c. uid_new_device (corrected): new 17,421 rows 6.96 %, no value 368,903 rows 2.90 %, seen before 28,218 rows 9.55 %
+
+=== 2. Three feature sets, trained on train, early stopping on validation =
+parameters: objective=binary, metric=average_precision, learning_rate=0.05, num_leaves=63, min_child_samples=100, feature_fraction=0.5, bagging_fraction=0.8, bagging_freq=1, lambda_l2=1.0, seed=0
+set A: 407 columns, 1021 trees kept, trained in 2.2 min
+set B: 425 columns, 1201 trees kept, trained in 3.4 min
+set C: 428 columns, 3941 trees kept, trained in 9.6 min
+
+validation (74,657 rows, base rate 3.40 %):
+                  n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  LightGBM A  74657      0.034   0.572    0.914      0.266         0.905          0.294
+  LightGBM B  74657      0.034   0.579    0.920      0.266         0.906          0.294
+  LightGBM C  74657      0.034   0.633    0.926      0.270         0.917          0.294
+
+paired gains on validation, 95 % interval (300 customer-bootstrap draws):
+  B - A, PR-AUC    : +0.0067 [-0.0008, +0.0142]
+  B - A, recall@1% : +0.0004 [-0.0050, +0.0037]
+  C - B, PR-AUC    : +0.0544 [+0.0385, +0.0695]
+  C - B, recall@1% : +0.0032 [-0.0017, +0.0100]
+
+validation by customer segment (from train keys and labels only):
+LightGBM A:
+                        n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  new               40316      0.044   0.592    0.900      0.214         0.943          0.227
+  known_no_fraud    32934      0.001   0.100    0.654      0.238         0.015          1.000
+  known_with_fraud   1407      0.528   0.890    0.876      0.019         1.000          0.019
+LightGBM B:
+                        n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  new               40316      0.044   0.593    0.901      0.210         0.926          0.227
+  known_no_fraud    32934      0.001   0.101    0.718      0.238         0.015          1.000
+  known_with_fraud   1407      0.528   0.903    0.892      0.019         1.000          0.019
+LightGBM C:
+                        n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  new               40316      0.044   0.592    0.894      0.212         0.933          0.227
+  known_no_fraud    32934      0.001   0.104    0.550      0.238         0.015          1.000
+  known_with_fraud   1407      0.528   0.941    0.935      0.019         1.000          0.019
+
+=== 3. Choice (rule fixed in advance): set A ==============================
+B kept only if its paired PR-AUC gain over A is above 0 with 95 % confidence; C never kept.
+top 25 columns of LightGBM A by gain (share of total split gain):
+    5.0 %  V258
+    4.0 %  C14
+    3.9 %  card2
+    3.6 %  V201
+    3.2 %  C1
+    2.8 %  TransactionAmt
+    2.7 %  V243
+    2.7 %  C13
+    2.2 %  D2
+    2.0 %  device_brand
+    2.0 %  p_email_provider
+    1.9 %  V317
+    1.9 %  D15
+    1.6 %  r_email_provider
+    1.6 %  card5
+    1.5 %  C11
+    1.4 %  C8
+    1.4 %  D10
+    1.4 %  C4
+    1.3 %  dist1
+    1.3 %  D4
+    1.3 %  C6
+    1.2 %  card6
+    1.1 %  D1
+    1.1 %  C5
+
+=== 4. FINAL TEST, measured once: LightGBM A vs step-2 references =========
+test: 82,325 rows, 42,627 distinct customers, base rate 3.48 %
+                  n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  random      82325      0.035   0.034    0.491      0.010         0.034          0.287
+  rules       82325      0.035   0.112    0.730      0.067         0.235          0.287
+  logistic    82325      0.035   0.428    0.863      0.228         0.796          0.287
+  LightGBM A  82325      0.035   0.527    0.896      0.246         0.858          0.287
+
+95 % intervals on test (300 customer-bootstrap draws):
+  logistic   : PR-AUC [0.395, 0.463], recall@1% [0.209, 0.248], precision@1% [0.742, 0.857]
+  LightGBM A : PR-AUC [0.492, 0.564], recall@1% [0.228, 0.266], precision@1% [0.814, 0.904]
+  paired gain LightGBM - logistic, PR-AUC    : +0.0990 [+0.0667, +0.1268]
+  paired gain LightGBM - logistic, recall@1% : +0.0178 [+0.0060, +0.0284]
+  in concrete terms: of the top 823 alerts (1 %), 706 are frauds, out of 2,868 frauds in the test month
+  prototype (3 Dec, buggy known/new split, 1 V column in 10): LightGBM test PR-AUC 0.53
+
+test by customer segment:
+logistic:
+                        n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  new               54881      0.044   0.473    0.873      0.194         0.852          0.228
+  known_no_fraud    26519      0.002   0.053    0.607      0.075         0.011          1.000
+  known_with_fraud    925      0.451   0.671    0.716      0.022         1.000          0.022
+LightGBM A:
+                        n  base_rate  pr_auc  roc_auc  recall@1%  precision@1%  max_recall@1%
+  new               54881      0.044   0.549    0.889      0.205         0.903          0.228
+  known_no_fraud    26519      0.002   0.038    0.527      0.175         0.026          1.000
+  known_with_fraud    925      0.451   0.821    0.843      0.022         1.000          0.022
+
+test PR-AUC by week (stability over time; week 4 includes the last day):
+           rows  base_rate  logistic  LightGBM A
+  week 1  20740      0.028     0.391       0.524
+  week 2  20944      0.033     0.401       0.475
+  week 3  20206      0.037     0.445       0.539
+  week 4  20435      0.042     0.470       0.569
+
+=== 5. Output =============================================================
+written data/interim/p2a_04_scores.parquet (156,982 rows) and data/interim/lgbm_final.txt (LightGBM A)
+pandas 3.1.2; run time 17.0 min
