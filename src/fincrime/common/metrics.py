@@ -50,3 +50,22 @@ def ranking_metrics(y: np.ndarray, score: np.ndarray, rate: float = 0.01) -> dic
         f"precision@{rate:.0%}": precision_at_alert_rate(y, score, rate),
         f"max_recall@{rate:.0%}": float(min(1.0, rate * len(y) / max(1, y.sum()))),
     }
+
+
+def f1_at_alert_rate(y: np.ndarray, score: np.ndarray, rate: float) -> float:
+    """F1 of the positive class when the top `rate` share of scores is flagged.
+
+    F1 = 2 x precision x recall / (precision + recall): the harmonic mean, low as soon as either is low. It is the
+    metric of IBM's AML benchmark ("minority-class F1"), so we report it to compare with their published numbers.
+    Choosing the flagged share is choosing a threshold: it must be chosen on validation, then applied to test.
+    """
+    y = np.asarray(y)
+    p = precision_at_alert_rate(y, score, rate)
+    r = recall_at_alert_rate(y, score, rate)
+    return 0.0 if p + r == 0 else 2 * p * r / (p + r)
+
+
+def best_rate_by_f1(y: np.ndarray, score: np.ndarray, rates: tuple[float, ...]) -> tuple[float, float]:
+    """(rate, F1) of the alert rate that maximises F1 among `rates`. Call it on VALIDATION data only."""
+    scores = [(r, f1_at_alert_rate(y, score, r)) for r in rates]
+    return max(scores, key=lambda x: x[1])

@@ -1,5 +1,9 @@
-fan_out: {window_hours: 24, min_new_counterparties: 10}
-fan_in: {window_hours: 24, min_senders: 10}
-rapid_pass_through: {window_hours: 48, amount_tolerance: 0.1}
-short_cycle: {max_length: 4}
-structuring: {threshold: 10000, margin: 0.1, min_count: 3}
+# Typology rules of project 2B, step 2 (src/fincrime/aml/rules.py explains each rule).
+# Windows, the structuring band and the pass-through tolerance are a priori choices.
+# Count thresholds of fan_out / fan_in = train quantile of the feature (no label used), at least min_threshold.
+quantile: 0.999
+fan_out: {window_hours: 24, min_threshold: 3}       # new receivers of the sender in 24 h (current included)
+fan_in: {window_hours: 24, min_threshold: 3}        # new senders of the receiver in 24 h (current included)
+pass_through: {window_hours: 48, amount_tolerance: 0.1}  # sent in 48 h within +/-10 % of received in 48 h
+structuring: {threshold_usd: 10000, margin: 0.1, window_hours: 72, min_count: 3}  # >= 3 payments in [9,000, 10,000)
+reciprocal: {window_hours: 168}                      # receiver already paid the sender in the last 7 days

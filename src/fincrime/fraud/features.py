@@ -35,46 +35,11 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+# window_stats moved to fincrime.common.windows (shared with project 2B); the "as" form re-exports it explicitly,
+# so project 2A code and tests can keep importing it from this module.
+from fincrime.common.windows import window_stats as window_stats
+
 WINDOWS_SECONDS = {"1h": 3_600, "24h": 86_400, "7d": 7 * 86_400}
-
-
-def window_stats(
-    keys: pd.Series, t_seconds: np.ndarray, amount: np.ndarray, window_seconds: int | None
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """For every row: (count, sum of amount, time of the previous payment) over the rows of the SAME key whose time is
-    strictly before the row's time and, if `window_seconds` is given, not older than that window.
-
-    Returned arrays are aligned with the input rows (original order). Previous time is NaN when there is none.
-    """
-    codes = pd.factorize(keys.to_numpy())[0].astype(np.int64)
-    if (codes < 0).any():
-        raise ValueError("Keys must not be missing (step 1 builds the uid with explicit 'NA' parts).")
-    t = np.asarray(t_seconds, dtype=np.int64)
-    amount = np.asarray(amount, dtype=np.float64)
-    t0 = t.min()
-    span = int(t.max() - t0) + 1
-    big = span + (window_seconds or 0) + 1
-
-    order = np.lexsort((t, codes))  # sort by key, then time
-    code_s, t_s = codes[order], t[order] - t0
-    v = code_s * big + t_s
-    csum = np.concatenate([[0.0], np.cumsum(amount[order])])
-
-    right = np.searchsorted(v, v, side="left")  # first row of the same (key, time): excludes same-second rows
-    if window_seconds is None:
-        left = np.searchsorted(v, code_s * big, side="left")  # start of the key's block
-    else:
-        left = np.searchsorted(v, v - window_seconds, side="left")
-    count_s = (right - left).astype(np.float64)
-    sum_s = csum[right] - csum[left]
-
-    prev_idx = right - 1
-    has_prev = (prev_idx >= 0) & (code_s[np.clip(prev_idx, 0, None)] == code_s)
-    prev_s = np.where(has_prev, t_s[np.clip(prev_idx, 0, None)] + t0, np.nan)
-
-    count, total, prev = np.empty_like(count_s), np.empty_like(sum_s), np.empty_like(prev_s)
-    count[order], total[order], prev[order] = count_s, sum_s, prev_s
-    return count, total, prev
 
 
 def past_velocity(df: pd.DataFrame, key: str, time_col: str, amount_col: str, window: str) -> pd.DataFrame:

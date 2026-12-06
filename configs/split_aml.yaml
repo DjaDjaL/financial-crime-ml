@@ -1,0 +1,11 @@
+# Project 2B temporal split, frozen in step 2 (2026-12-06) BEFORE any model, by calendar day.
+# day 0 = 2022-09-01 (Thursday). Ranges are inclusive. Days 10-17 (the 8-day "tail" after the main simulation,
+# 59 % laundering) belong to no block: they are excluded from training and from evaluation (step-2 report, section 3).
+# No buffer days: laundering attempts last up to 8.4 days, a buffer long enough to separate them would remove most of
+# the 10 usable days. Instead, step 2 measures how many validation / test laundering transactions belong to attempts
+# that started in an earlier block, and later steps report results with and without them.
+# Close to the 60 / 20 / 20 split of IBM's paper (by transactions): about 64 / 19 / 17 %.
+train: [0, 5]   # 2022-09-01 (Thu) to 2022-09-06 (Tue)
+valid: [6, 7]   # 2022-09-07 (Wed) to 2022-09-08 (Thu)
+test: [8, 9]    # 2022-09-09 (Fri) to 2022-09-10 (Sat)
+min_gap_days: 0
