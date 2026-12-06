@@ -10,10 +10,16 @@ What a production scorer must do, for one payment arriving now
    Only two numbers (a, b) to store, which is one more reason Platt is convenient in production.
 4. Action: accept / review / block by expected cost (step 6), with the blocking floor of step 6e. ONE change: the
    daily review capacity of step 6 sorted a whole day at once, which is impossible live (at 10 am the rest of the day
-   is unknown). Live, a payment is reviewed when its saving is above a THRESHOLD learned on validation so that about
-   1 % of payments pass it (the "rolling quota" of the step 5-7 document). Step 8 checks on test that this online
-   rule stays close to the daily-capacity one.
-5. Reasons: the 5 largest SHAP contributions (step 7), so that an analyst sees WHY the payment is flagged.
+   is unknown). Live, a payment is reviewed when its saving is above a THRESHOLD. First run of step 8: one threshold
+   learned on validation sent 1.2 % of test payments to review (up to 1.9 % on some days): the month changed, the
+   threshold did not. Hence the ROLLING threshold (rolling_thresholds): each day, the threshold is recomputed from the
+   savings of the previous 7 days, so that about 1 % would have passed. It needs no label (savings come from
+   probabilities and amounts only), so a daily job can update it in production; the scorer reads the current value.
+   A threshold keeps the AVERAGE near 1 % but not each day; a live counter (apply_daily_cap) stops the reviews of a
+   day once its quota is used, which is what a team with a fixed number of analysts would do.
+5. Reasons: the 5 largest SHAP contributions (step 7), so that an analyst sees WHY the payment is flagged. Only for
+   payments sent to review or blocked (by default): TreeSHAP costs about 80 ms per payment with 1,021 trees, and
+   nobody reads the reasons of the 98 % of payments that are accepted.
 
 Everything that is not the booster is stored in one small JSON file (ScorerConfig), so the scorer can be rebuilt
 anywhere from two files: the booster text file and the JSON. MLflow packages those two files (mlflow_model.py).
@@ -73,6 +79,37 @@ def choose_saving_threshold(p: np.ndarray, amount: np.ndarray, costs: Costs, blo
     return max(q, 0.0)
 
 
+def rolling_thresholds(saving: np.ndarray, day: np.ndarray, target_days, share: float, window: int = 7) -> dict:
+    """Threshold for each target day = saving exceeded by `share` of the payments of the previous `window` days.
+
+    `saving` and `day` describe the history available (e.g. validation + test, no label used); for target day d,
+    only days strictly before d are used (the last `window` distinct days present in the history).
+    """
+    day = np.asarray(day)
+    days = np.unique(day)
+    out = {}
+    for d in target_days:
+        past = days[days < d][-window:]
+        mask = np.isin(day, past)
+        out[int(d)] = max(float(np.quantile(saving[mask], 1 - share)), 0.0) if mask.any() else np.inf
+    return out
+
+
+def apply_daily_cap(review: np.ndarray, day: np.ndarray, time: np.ndarray, cap_by_day: dict) -> np.ndarray:
+    """Live counter: in time order, a day's reviews stop once its cap is reached (later candidates are not reviewed).
+
+    This is what a queue with a fixed number of analyst slots does; cap_by_day must use only past information
+    (e.g. 1 % of the average daily volume of the previous days).
+    """
+    keep = np.zeros(len(review), dtype=bool)
+    day = np.asarray(day)
+    for d in np.unique(day):
+        rows = np.flatnonzero((day == d) & review)
+        rows = rows[np.argsort(np.asarray(time)[rows], kind="stable")]
+        keep[rows[: int(cap_by_day[int(d)])]] = True
+    return keep
+
+
 def online_actions(
     p: np.ndarray, amount: np.ndarray, costs: Costs, block_floor: float, saving_threshold: float
 ) -> np.ndarray:
@@ -125,9 +162,24 @@ class FraudScorer:
         cats = model_frame(frame, list(self._cat_dtypes), self._cat_dtypes)
         return pd.concat([num, cats], axis=1)[self.config.columns]
 
-    def score(self, payments: pd.DataFrame, with_reasons: bool = True) -> pd.DataFrame:
+    def numeric_inputs(self, x: pd.DataFrame) -> np.ndarray:
+        """Same table as a float matrix, categories replaced by their code (missing / unseen -> NaN).
+
+        This is exactly what LightGBM does internally with a pandas "category" column (codes, -1 -> NaN), done once
+        here: predicting from a numpy array skips LightGBM's per-call pandas checks, which dominate the time when
+        scoring ONE payment. Checked in the step-8 script: same scores to the last digit.
+        """
+        data = x.copy()
+        for c in self._cat_dtypes:
+            codes = data[c].cat.codes.astype("float32")
+            data[c] = codes.where(codes >= 0)
+        return data.to_numpy(dtype="float64")
+
+    def score(self, payments: pd.DataFrame, with_reasons: bool = True, reasons_for_alerts_only: bool = True
+              ) -> pd.DataFrame:
         x = self.inputs(payments)
-        raw = self.booster.predict(x)
+        matrix = self.numeric_inputs(x)
+        raw = self.booster.predict(matrix)
         p = platt_transform(raw, self.config.platt_a, self.config.platt_b)
         amount = pd.to_numeric(payments.get("TransactionAmt", pd.Series(np.nan, index=payments.index)),
                                errors="coerce").fillna(0.0).to_numpy()
@@ -135,12 +187,19 @@ class FraudScorer:
         out = pd.DataFrame({"score_raw": raw, "p_fraud": p, "action": [ACTION_NAMES[int(a)] for a in actions],
                             "expected_loss_if_accepted": p * amount}, index=payments.index)
         if with_reasons:
-            out["reasons"] = self.reasons(x)
+            wanted = (actions != ACCEPT) if reasons_for_alerts_only else np.ones(len(x), dtype=bool)
+            reasons: list[list[dict]] = [[] for _ in range(len(x))]
+            rows = np.flatnonzero(wanted)
+            if len(rows):
+                for i, r in zip(rows, self.reasons(x.iloc[rows], matrix[rows]), strict=True):
+                    reasons[i] = r
+            out["reasons"] = reasons
         return out
 
-    def reasons(self, x: pd.DataFrame) -> list[list[dict]]:
+    def reasons(self, x: pd.DataFrame, matrix: np.ndarray | None = None) -> list[list[dict]]:
         """Top SHAP contributions per payment (log-odds), largest absolute first."""
-        contrib = self.booster.predict(x, pred_contrib=True)[:, :-1]
+        matrix = self.numeric_inputs(x) if matrix is None else matrix
+        contrib = self.booster.predict(matrix, pred_contrib=True)[:, :-1]
         k = self.config.n_reasons
         result = []
         for i in range(len(x)):

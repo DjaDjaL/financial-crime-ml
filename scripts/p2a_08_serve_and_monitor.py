@@ -13,6 +13,10 @@ Writes:  reports/p2a_08_serve_and_monitor.txt
 
 Protocol
 --------
+Second run (after the first report): the single review threshold learned on validation sent 1.2 % of test payments
+to review (1.9 % on the busiest day), above the 1 % capacity, so a 7-day ROLLING threshold is added and compared;
+reasons are computed only for payments sent to review or blocked, and LightGBM is fed a numpy matrix (latency).
+
 Nothing is re-learned on test. The model is LightGBM A (step 4); Platt scaling, the blocking floor and the new online
 review threshold are learned on validation exactly as in steps 5-6 (same functions, same data, same results). Test
 is used to (1) compare the online rule with the daily-capacity rule of step 6, (2) play the role of "production"
@@ -42,9 +46,12 @@ from fincrime.serving.monitoring import daily_operations, drift_table, psi_colum
 from fincrime.serving.scorer import (
     FraudScorer,
     ScorerConfig,
+    apply_daily_cap,
     choose_saving_threshold,
     online_actions,
     platt_transform,
+    rolling_thresholds,
+    saving_of_review,
 )
 from fincrime.serving.simulator import batch_throughput, replay_latency
 
@@ -97,23 +104,52 @@ def main() -> None:
             f"(about {100 * costs.daily_review_capacity_share:.0f} % of validation payments pass it)")
 
     # ============================================================================================ 2
-    rep.section("2. Online review rule vs the daily-capacity rule of step 6 (test, measured once)")
+    rep.section("2. Online review rules vs the daily-capacity rule of step 6 (test, measured once)")
+    rep.log("daily capacity: sorts the whole day (needs the future, impossible live) - the reference;")
+    rep.log("fixed threshold: one saving threshold learned on validation (first run of step 8);")
+    rep.log("rolling threshold: each day, the threshold that 1 % of the previous 7 days' payments passed (no label "
+            "needed, history = validation then test days)")
+    rep.log("rolling threshold + live cap: same, and the day's reviews stop once 1 % of the recent daily volume is "
+            "reached (in time order); the payments over quota get accept or block")
+    p_va = platt_transform(s_va, a, b)
+    sav_hist = np.r_[saving_of_review(p_va, amt_va, costs, floor), saving_of_review(p_te, amt_te, costs, floor)]
+    day_hist = np.r_[day_va, day_te]
+    thr_by_day = rolling_thresholds(sav_hist, day_hist, np.unique(day_te), costs.daily_review_capacity_share)
+    thr_row = np.array([thr_by_day[int(d)] for d in day_te])
+    sav_te = saving_of_review(p_te, amt_te, costs, floor)
+    a_rolling = online_actions(p_te, amt_te, costs, floor, saving_threshold=np.inf)
+    a_rolling[(sav_te > 0) & (sav_te >= thr_row)] = REVIEW
     a_daily = decide(p_te, amt_te, day_te, costs, block_floor=floor)
     a_online = online_actions(p_te, amt_te, costs, floor, threshold)
+    # rolling threshold + live counter: cap of the day = 1 % of the mean daily volume of the previous 7 days
+    vol = pd.Series(day_hist).value_counts().sort_index()
+    cap = {int(d): costs.daily_review_capacity_share * vol[vol.index < d].tail(7).mean() for d in np.unique(day_te)}
+    kept = apply_daily_cap(a_rolling == REVIEW, day_te, test["TransactionDT"].to_numpy(), cap)
+    a_capped = a_rolling.copy()
+    a_capped[(a_rolling == REVIEW) & ~kept] = online_actions(p_te, amt_te, costs, floor, np.inf)[
+        (a_rolling == REVIEW) & ~kept]  # over quota: best action without review
     rows = {}
-    for name, act in (("daily capacity (step 6e)", a_daily), ("online threshold (step 8)", a_online)):
+    policies = (("daily capacity (step 6e)", a_daily), ("fixed threshold (validation)", a_online),
+                ("rolling 7-day threshold", a_rolling), ("rolling threshold + live cap", a_capped))
+    for name, act in policies:
         per_day = pd.Series(act == REVIEW).groupby(day_te).mean()
         rows[name] = {"total_cost_k$": realised_cost(y_te, amt_te, act, costs).sum() / 1000,
                       "reviews": int((act == REVIEW).sum()), "review_share_mean_%": 100 * per_day.mean(),
                       "review_share_max_day_%": 100 * per_day.max(), "blocks": int((act == BLOCK).sum()),
                       "good_blocked": int(((act == BLOCK) & (y_te == 0)).sum()),
-                      "frauds_stopped": int(((act != 0) & (y_te == 1)).sum())}
+                      "frauds_stopped": int(((act != 0) & (y_te == 1)).sum()),
+                      "review_hit_rate_%": 100 * y_te[act == REVIEW].mean()}
     show(rep, pd.DataFrame(rows).T, 2)
-    diff = realised_cost(y_te, amt_te, a_online, costs) - realised_cost(y_te, amt_te, a_daily, costs)
-    boot = cluster_bootstrap(test["uid"].to_numpy(), lambda idx: float(diff[idx].sum()), n_boot=N_BOOT)
-    lo, hi = np.nanpercentile(boot, [2.5, 97.5])
-    rep.log(f"cost difference online - daily, k$: {diff.sum() / 1000:+.1f} [{lo / 1000:+.1f}, {hi / 1000:+.1f}]; "
-            f"same action for {100 * (a_online == a_daily).mean():.2f} % of payments")
+    rep.log(f"rolling threshold over the test month: {min(thr_by_day.values()):.1f} to {max(thr_by_day.values()):.1f} $"
+            f" (fixed one: {threshold:.1f} $)")
+    for name, act in policies[1:]:
+        diff = realised_cost(y_te, amt_te, act, costs) - realised_cost(y_te, amt_te, a_daily, costs)
+        boot = cluster_bootstrap(test["uid"].to_numpy(), lambda idx, d=diff: float(d[idx].sum()), n_boot=N_BOOT)
+        lo, hi = np.nanpercentile(boot, [2.5, 97.5])
+        rep.log(f"cost difference {name} - daily capacity, k$: {diff.sum() / 1000:+.1f} [{lo / 1000:+.1f}, "
+                f"{hi / 1000:+.1f}]; same action for {100 * (act == a_daily).mean():.2f} % of payments")
+    rep.log("note: a policy that reviews MORE payments than the capacity is cheaper on paper but not feasible; "
+            "compare costs only between rules that respect the capacity.")
 
     # ============================================================================================ 3
     rep.section("3. The scorer as one object (booster + calibration + decision + reasons)")
@@ -128,11 +164,14 @@ def main() -> None:
     sample = test.iloc[:2000]
     out = reloaded.score(sample, with_reasons=False)
     rep.log(f"saved to {SCORER_DIR} (booster.txt + scorer_config.json) and reloaded")
+    x_s = reloaded.inputs(sample)
+    gap_np = np.abs(reloaded.booster.predict(reloaded.numeric_inputs(x_s)) - reloaded.booster.predict(x_s)).max()
+    rep.log(f"check: numpy fast path vs LightGBM's pandas path, max score gap {gap_np:.1e}")
     rep.log(f"check on 2,000 test payments: max |p - p of section 1| = "
             f"{np.abs(out['p_fraud'].to_numpy() - p_te[:2000]).max():.1e}; same actions: "
             f"{(out['action'].to_numpy() == np.array([ACTION_NAMES[int(v)] for v in a_online[:2000]])).mean():.0%}")
     example = test.loc[test[TARGET] == 1].iloc[:1]
-    one = reloaded.score(example)
+    one = reloaded.score(example, reasons_for_alerts_only=False)
     r = one.iloc[0]
     rep.log(f"example (a test fraud, TransactionID {int(example[ID_COL].iloc[0])}, "
             f"{example[AMOUNT_COL].iloc[0]:.2f} $): p = {r['p_fraud']:.3f}, action {r['action']}, reasons:")
@@ -218,12 +257,13 @@ def main() -> None:
     # ============================================================================================ 7
     rep.section("7. Latency (this computer, in-process, then through the HTTP API)")
     replay = test.iloc[:300]
-    with_r = replay_latency(reloaded.score, replay)
-    without_r = replay_latency(lambda d: reloaded.score(d, with_reasons=False), replay)
-    rep.log(f"one payment at a time, with 5 SHAP reasons:    p50 {with_r['p50_ms']:.1f} ms, "
-            f"p95 {with_r['p95_ms']:.1f} ms, max {with_r['max_ms']:.1f} ms")
-    rep.log(f"one payment at a time, without reasons:        p50 {without_r['p50_ms']:.1f} ms, p95 "
-            f"{without_r['p95_ms']:.1f} ms")
+    lat = {"reasons for every payment": replay_latency(lambda d: reloaded.score(d, reasons_for_alerts_only=False),
+                                                       replay),
+           "reasons for review / block only (default)": replay_latency(reloaded.score, replay),
+           "no reasons": replay_latency(lambda d: reloaded.score(d, with_reasons=False), replay)}
+    rep.log("one payment at a time, 300 test payments in time order:")
+    for name, r in lat.items():
+        rep.log(f"  {name:<42} p50 {r['p50_ms']:6.1f} ms   p95 {r['p95_ms']:6.1f} ms   max {r['max_ms']:6.1f} ms")
     rep.log(f"batch of 10,000 payments without reasons: "
             f"{batch_throughput(lambda d: reloaded.score(d, with_reasons=False), test.iloc[:10_000]):,.0f} payments/s")
     try:
@@ -247,7 +287,7 @@ def main() -> None:
             rep.log(f"POST /score, 100 calls of one payment: p50 {np.percentile(times, 50):.1f} ms, p95 "
                     f"{np.percentile(times, 95):.1f} ms (HTTP + JSON validation + scoring + reasons)")
             rep.log(f"last answer: TransactionID {res['TransactionID']}, p_fraud {res['p_fraud']:.3f}, action "
-                    f"{res['action']}, first reason {res['reasons'][0]}")
+                    f"{res['action']}, {len(res['reasons'])} reasons, summary {resp.json()['summary']}")
 
     rep.log("")
     rep.log(f"lightgbm {lgb.__version__}; run time {(time.time() - t0) / 60:.1f} min")

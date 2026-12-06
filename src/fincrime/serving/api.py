@@ -11,8 +11,9 @@ Endpoints
 ---------
 - GET  /health : is the service up, which model version is loaded.
 - POST /score  : a list of payments (each: TransactionID + a dictionary of fields, as in the cleaned table of step 1)
-                 -> for each: fraud probability, action (accept / review / block), expected loss, 5 reasons (SHAP),
-                 and the server-side latency.
+                 -> for each: fraud probability, action (accept / review / block), expected loss, the 5 main
+                 reasons (SHAP, for payments sent to review or blocked), plus a summary (count per action) and the
+                 server-side latency.
 
 Which model is loaded
 ---------------------
@@ -61,14 +62,15 @@ class Reason(BaseModel):
 class ScoreResult(BaseModel):
     TransactionID: int
     p_fraud: float
-    action: str
+    action: str  # accept / review / block
     expected_loss_if_accepted: float
-    reasons: list[Reason]
+    reasons: list[Reason]  # filled for review and block only (empty for accepted payments)
 
 
 class ScoreResponse(BaseModel):
     model: str
     latency_ms: float
+    summary: dict[str, int]  # number of payments per action, e.g. {"accept": 2, "review": 1, "block": 0}
     results: list[ScoreResult]
 
 
@@ -111,5 +113,6 @@ def score(request: ScoreRequest) -> ScoreResponse:
                     expected_loss_if_accepted=float(row.expected_loss_if_accepted), reasons=row.reasons)
         for p, row in zip(request.payments, out.itertuples(index=False), strict=True)
     ]
+    summary = {a: sum(r.action == a for r in results) for a in ("accept", "review", "block")}
     return ScoreResponse(model=STATE["model"], latency_ms=round(1000 * (time.perf_counter() - start), 2),
-                         results=results)
+                         summary=summary, results=results)

@@ -5,14 +5,25 @@ check: same probabilities as step 5 on test (max gap 0.0e+00); test ECE 0.0031
 blocking floor (step 6e): 0.8
 online review rule: review when the saving of a review is >= 63.52 $ (about 1 % of validation payments pass it)
 
-=== 2. Online review rule vs the daily-capacity rule of step 6 (test, measured once) 
-                             total_cost_k$  reviews  review_share_mean_%  review_share_max_day_%  blocks  good_blocked  frauds_stopped
-  daily capacity (step 6e)          236.57   807.00                 0.98                    1.00  831.00        108.00          934.00
-  online threshold (step 8)         221.00   985.00                 1.20                    1.90  831.00        108.00          977.00
-cost difference online - daily, k$: -15.6 [-24.6, -8.7]; same action for 99.74 % of payments
+=== 2. Online review rules vs the daily-capacity rule of step 6 (test, measured once) 
+daily capacity: sorts the whole day (needs the future, impossible live) - the reference;
+fixed threshold: one saving threshold learned on validation (first run of step 8);
+rolling threshold: each day, the threshold that 1 % of the previous 7 days' payments passed (no label needed, history = validation then test days)
+rolling threshold + live cap: same, and the day's reviews stop once 1 % of the recent daily volume is reached (in time order); the payments over quota get accept or block
+                                total_cost_k$  reviews  review_share_mean_%  review_share_max_day_%  blocks  good_blocked  frauds_stopped  review_hit_rate_%
+  daily capacity (step 6e)             236.57   807.00                 0.98                    1.00  831.00        108.00          934.00              26.15
+  fixed threshold (validation)         221.00   985.00                 1.20                    1.90  831.00        108.00          977.00              25.79
+  rolling 7-day threshold              228.64   869.00                 1.05                    1.80  831.00        108.00          953.00              26.47
+  rolling threshold + live cap         246.02   741.00                 0.90                    1.13  831.00        108.00          925.00              27.26
+rolling threshold over the test month: 62.6 to 81.3 $ (fixed one: 63.5 $)
+cost difference fixed threshold (validation) - daily capacity, k$: -15.6 [-24.6, -8.7]; same action for 99.74 % of payments
+cost difference rolling 7-day threshold - daily capacity, k$: -7.9 [-16.3, -1.4]; same action for 99.82 % of payments
+cost difference rolling threshold + live cap - daily capacity, k$: +9.5 [-1.7, +19.0]; same action for 99.73 % of payments
+note: a policy that reviews MORE payments than the capacity is cheaper on paper but not feasible; compare costs only between rules that respect the capacity.
 
 === 3. The scorer as one object (booster + calibration + decision + reasons) 
 saved to data/models/fraud_scorer (booster.txt + scorer_config.json) and reloaded
+check: numpy fast path vs LightGBM's pandas path, max score gap 0.0e+00
 check on 2,000 test payments: max |p - p of section 1| = 0.0e+00; same actions: 100%
 example (a test fraud, TransactionID 3495229, 39.59 $): p = 0.998, action block, reasons:
     C1                 value 32.0           contribution +1.199
@@ -23,7 +34,7 @@ example (a test fraud, TransactionID 3495229, 39.59 $): p = 0.998, action block,
 example request with 3 test payments written to data/models/example_request.json
 
 === 4. MLflow: run, registry, reload ======================================
-run 2a133d79a7ad4dfaa859209b93b81a91 logged (22 parameters, 4 metrics); registered as 'fraud-scorer' version 1, alias 'champion'
+run ec1ad7b10dca47eb9cfdefd5e8f15bae logged (22 parameters, 4 metrics); registered as 'fraud-scorer' version 2, alias 'champion'
 MLflow copy for Docker saved to data/models/fraud_scorer_mlflow
 reloaded from the registry (models:/fraud-scorer@champion): max |p - direct scorer| = 0.0e+00 on 200 test payments
 
@@ -60,11 +71,13 @@ which arrive weeks later (chargebacks): in production they are filled in with a 
 daily view (no label): review share 0.68 % to 1.90 % depending on the day; block share 0.39 % to 1.92 %
 
 === 7. Latency (this computer, in-process, then through the HTTP API) =====
-one payment at a time, with 5 SHAP reasons:    p50 130.7 ms, p95 167.4 ms, max 261.5 ms
-one payment at a time, without reasons:        p50 51.9 ms, p95 69.1 ms
-batch of 10,000 payments without reasons: 14,442 payments/s
+one payment at a time, 300 test payments in time order:
+  reasons for every payment                  p50   94.5 ms   p95  146.4 ms   max  203.5 ms
+  reasons for review / block only (default)  p50   45.8 ms   p95   84.6 ms   max  209.4 ms
+  no reasons                                 p50   48.1 ms   p95   62.5 ms   max   72.8 ms
+batch of 10,000 payments without reasons: 13,620 payments/s
 GET /health -> {'status': 'ok', 'model': 'local:C:\\Users\\dleko\\projets_python\\financial-crime-ml\\data\\models\\fraud_scorer'}
-POST /score, 100 calls of one payment: p50 148.9 ms, p95 166.9 ms (HTTP + JSON validation + scoring + reasons)
-last answer: TransactionID 3495215, p_fraud 0.009, action accept, first reason {'feature': 'card5', 'value': 166.0, 'contribution': -0.3542}
+POST /score, 100 calls of one payment: p50 63.8 ms, p95 73.9 ms (HTTP + JSON validation + scoring + reasons)
+last answer: TransactionID 3495215, p_fraud 0.009, action accept, 0 reasons, summary {'accept': 1, 'review': 0, 'block': 0}
 
-lightgbm 4.7.0; run time 2.7 min
+lightgbm 4.7.0; run time 3.1 min

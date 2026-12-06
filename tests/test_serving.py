@@ -16,6 +16,7 @@ from fincrime.serving.scorer import (
     choose_saving_threshold,
     online_actions,
     platt_transform,
+    rolling_thresholds,
     saving_of_review,
 )
 
@@ -33,6 +34,14 @@ def test_online_rule_respects_floor_threshold_and_share():
     assert np.all(p[actions == BLOCK] >= 0.8)
     assert np.all(saving_of_review(p, amount, costs, 0.8)[actions == REVIEW] >= thr)
     assert 0.008 <= (actions == REVIEW).mean() <= 0.012
+
+
+def test_rolling_threshold_uses_only_past_days():
+    saving = np.r_[np.full(100, 10.0), np.full(100, 50.0), np.full(100, 1000.0)]
+    day = np.repeat([1, 2, 3], 100)
+    thr = rolling_thresholds(saving, day, target_days=[2, 3, 4], share=0.01, window=1)
+    assert thr == {2: 10.0, 3: 50.0, 4: 1000.0}  # day 3 never sees its own (huge) savings
+    assert rolling_thresholds(saving, day, [1], share=0.01)[1] == np.inf  # no history: nobody reviewed
 
 
 def test_platt_identity_and_monotone():
@@ -84,10 +93,17 @@ def test_scorer_roundtrip_and_reasons(tmp_path):
     from fincrime.serving.scorer import FraudScorer
 
     again = FraudScorer.load(tmp_path)
-    a, b = scorer.score(df.iloc[:50]), again.score(df.iloc[:50])
+    a = scorer.score(df.iloc[:50], reasons_for_alerts_only=False)
+    b = again.score(df.iloc[:50], reasons_for_alerts_only=False)
     assert np.allclose(a["p_fraud"], b["p_fraud"]) and (a["action"] == b["action"]).all()
     reasons = a["reasons"].iloc[0]
     assert len(reasons) == 2 and abs(reasons[0]["contribution"]) >= abs(reasons[1]["contribution"])
+    # numpy fast path = LightGBM's own pandas path
+    x = again.inputs(df.iloc[:50])
+    assert np.allclose(again.booster.predict(again.numeric_inputs(x)), again.booster.predict(x))
+    alerts_only = again.score(df.iloc[:50])
+    for action, r in zip(alerts_only["action"], alerts_only["reasons"], strict=True):
+        assert (len(r) == 0) == (action == "accept")
     unseen = df.iloc[:1].assign(ProductCD="Z")  # category never seen in training -> treated as missing, no crash
     assert 0 <= again.score(unseen)["p_fraud"].iloc[0] <= 1
 
@@ -109,5 +125,6 @@ def test_api_health_and_score(tmp_path, monkeypatch):
         assert res.status_code == 200
         out = res.json()["results"]
         assert [r["TransactionID"] for r in out] == [1, 2]
-        assert out[0]["action"] in {"accept", "review", "block"} and len(out[0]["reasons"]) == 2
+        assert out[0]["action"] in {"accept", "review", "block"}
+        assert sum(res.json()["summary"].values()) == 2
         assert client.post("/score", json={"payments": []}).status_code == 422  # validated by pydantic
