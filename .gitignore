@@ -14,6 +14,7 @@ __pycache__/
 # notebooks / outputs
 .ipynb_checkpoints/
 mlruns/
+mlflow.db
 reports/figures/*.png
 # secrets
 *.pem

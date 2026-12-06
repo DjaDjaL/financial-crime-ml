@@ -63,6 +63,16 @@ uv run pre-commit install
 uv run pytest -q
 ```
 
+## Serving the card-fraud model (project 2A, step 8)
+
+```bash
+uv sync --extra dev --extra serving
+uv run python scripts/p2a_08_serve_and_monitor.py      # packages the scorer, MLflow run + registry, drift report
+uv run mlflow ui --backend-store-uri sqlite:///mlflow.db   # browse runs and the registered model (http://localhost:5000)
+uv run uvicorn fincrime.serving.api:app --port 8000    # API; open http://localhost:8000/docs
+docker build -t fraud-scorer . && docker run --rm -p 8000:8000 fraud-scorer   # same API in a container
+```
+
 ## Principles
 
 1. Nothing without a baseline: every step is compared to a simpler reference.

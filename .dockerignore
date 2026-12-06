@@ -1,0 +1,16 @@
+# keep the build context small: only the code and the packaged model go into the image
+.git
+.venv
+**/__pycache__
+.mypy_cache
+.pytest_cache
+.ruff_cache
+notebooks
+reports
+mlruns
+mlflow.db
+data/*
+!data/models
+data/models/fraud_scorer
+.env
+.env.*

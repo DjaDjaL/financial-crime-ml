@@ -1175,6 +1175,7 @@ dev = [
 ]
 serving = [
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "streamlit" },
     { name = "uvicorn" },
 ]
@@ -1184,6 +1185,7 @@ requires-dist = [
     { name = "anthropic", marker = "extra == 'agent'", specifier = ">=0.30" },
     { name = "faiss-cpu", marker = "extra == 'agent'", specifier = ">=1.8" },
     { name = "fastapi", marker = "extra == 'serving'", specifier = ">=0.111" },
+    { name = "httpx", marker = "extra == 'serving'", specifier = ">=0.27" },
     { name = "langfuse", marker = "extra == 'agent'", specifier = ">=2.36" },
     { name = "langgraph", marker = "extra == 'agent'", specifier = ">=0.2" },
     { name = "lightgbm", specifier = ">=4.3" },

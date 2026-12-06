@@ -1,0 +1,70 @@
+
+=== 1. Parameters learned on validation (same functions as steps 5-6) =====
+calibrator: platt, p = 1 / (1 + exp(-(0.9088 x logit(score) + 0.2778)))
+check: same probabilities as step 5 on test (max gap 0.0e+00); test ECE 0.0031
+blocking floor (step 6e): 0.8
+online review rule: review when the saving of a review is >= 63.52 $ (about 1 % of validation payments pass it)
+
+=== 2. Online review rule vs the daily-capacity rule of step 6 (test, measured once) 
+                             total_cost_k$  reviews  review_share_mean_%  review_share_max_day_%  blocks  good_blocked  frauds_stopped
+  daily capacity (step 6e)          236.57   807.00                 0.98                    1.00  831.00        108.00          934.00
+  online threshold (step 8)         221.00   985.00                 1.20                    1.90  831.00        108.00          977.00
+cost difference online - daily, k$: -15.6 [-24.6, -8.7]; same action for 99.74 % of payments
+
+=== 3. The scorer as one object (booster + calibration + decision + reasons) 
+saved to data/models/fraud_scorer (booster.txt + scorer_config.json) and reloaded
+check on 2,000 test payments: max |p - p of section 1| = 0.0e+00; same actions: 100%
+example (a test fraud, TransactionID 3495229, 39.59 $): p = 0.998, action block, reasons:
+    C1                 value 32.0           contribution +1.199
+    V258               value 15.0           contribution +0.826
+    C14                value 0.0            contribution +0.705
+    C13                value 1.0            contribution +0.615
+    V201               value 8.0            contribution +0.601
+example request with 3 test payments written to data/models/example_request.json
+
+=== 4. MLflow: run, registry, reload ======================================
+run 2a133d79a7ad4dfaa859209b93b81a91 logged (22 parameters, 4 metrics); registered as 'fraud-scorer' version 1, alias 'champion'
+MLflow copy for Docker saved to data/models/fraud_scorer_mlflow
+reloaded from the registry (models:/fraud-scorer@champion): max |p - direct scorer| = 0.0e+00 on 200 test payments
+
+=== 5. Drift monitoring: inputs (PSI, training sample as reference) =======
+train -> validation: 376 stable, 25 moderate, 6 major (of 407 columns)
+train -> test: 385 stable, 4 moderate, 18 major (of 407 columns)
+15 columns with the largest PSI (train -> test):
+        psi  missing_ref  missing_cur  level
+  M9  0.322        0.668        0.389  major
+  M8  0.321        0.668        0.389  major
+  M7  0.321        0.668        0.389  major
+  D11 0.315        0.543        0.287  major
+  V4  0.278        0.543        0.287  major
+  V5  0.278        0.543        0.287  major
+  V11 0.278        0.543        0.287  major
+  V10 0.278        0.543        0.287  major
+  V8  0.278        0.543        0.287  major
+  V9  0.278        0.543        0.287  major
+  V6  0.278        0.543        0.287  major
+  V1  0.278        0.543        0.287  major
+  V7  0.278        0.543        0.287  major
+  V2  0.278        0.543        0.287  major
+  V3  0.278        0.543        0.287  major
+their rank in the model's gain importance (1 = most used): M9 121, M8 118, M7 125, D11 35, V4 167, V5 136, V11 190, V10 193, V8 330, V9 285, V6 248, V1 393, V7 228, V2 237, V3 233
+
+=== 6. Drift monitoring: outputs and lagged performance, week by week on test 
+columns up to block_% need no label (available the same day); fraud_rate_% and after need the labels,
+which arrive weeks later (chargebacks): in production they are filled in with a delay.
+                          payments  psi_p_vs_train  mean_p_%  review_%  block_%  fraud_rate_%  pr_auc  review_precision  good_blocked
+  week 1 (days 154-160) 20,740.000           0.004     3.306     1.090    0.767         2.850   0.524             0.181        15.000
+  week 2 (days 161-167) 20,944.000           0.006     3.648     1.055    0.988         3.252   0.475             0.271        35.000
+  week 3 (days 168-174) 20,206.000           0.004     3.770     1.341    1.074         3.667   0.539             0.262        32.000
+  week 4 (days 175-182) 20,435.000           0.007     3.974     1.307    1.214         4.184   0.569             0.307        26.000
+daily view (no label): review share 0.68 % to 1.90 % depending on the day; block share 0.39 % to 1.92 %
+
+=== 7. Latency (this computer, in-process, then through the HTTP API) =====
+one payment at a time, with 5 SHAP reasons:    p50 130.7 ms, p95 167.4 ms, max 261.5 ms
+one payment at a time, without reasons:        p50 51.9 ms, p95 69.1 ms
+batch of 10,000 payments without reasons: 14,442 payments/s
+GET /health -> {'status': 'ok', 'model': 'local:C:\\Users\\dleko\\projets_python\\financial-crime-ml\\data\\models\\fraud_scorer'}
+POST /score, 100 calls of one payment: p50 148.9 ms, p95 166.9 ms (HTTP + JSON validation + scoring + reasons)
+last answer: TransactionID 3495215, p_fraud 0.009, action accept, first reason {'feature': 'card5', 'value': 166.0, 'contribution': -0.3542}
+
+lightgbm 4.7.0; run time 2.7 min
