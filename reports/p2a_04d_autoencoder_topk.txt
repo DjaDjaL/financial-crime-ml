@@ -1,0 +1,22 @@
+
+=== valid: 74,657 payments, base fraud rate 3.40 % ========================
+       frauds  precision  extra_frauds  extra_rate  extra_amount_$
+  k                                                               
+  5     2.000      0.400         0.000       0.000           0.000
+  10    5.000      0.500         0.000       0.000           0.000
+  20   10.000      0.500         2.000       0.100          80.786
+  50   27.000      0.540         6.000       0.120         169.318
+  100  41.000      0.410         9.000       0.090         452.064
+  200  62.000      0.310        14.000       0.070         854.635
+rule: adopt the largest k whose extra-fraud rate >= 2 x base rate (6.8 %) -> k = 200
+
+=== test: 82,325 payments, base fraud rate 3.48 % =========================
+       frauds  precision  extra_frauds  extra_rate  extra_amount_$
+  k                                                               
+  5     0.000      0.000         0.000       0.000           0.000
+  10    0.000      0.000         0.000       0.000           0.000
+  20    0.000      0.000         0.000       0.000           0.000
+  50    0.000      0.000         0.000       0.000           0.000
+  100   1.000      0.010         0.000       0.000           0.000
+  200  10.000      0.050         4.000       0.020         382.557
+MEASURED RESULT (k = 200, chosen on validation): 4 extra frauds for 200 extra reviews (2.0 %), 383 $
