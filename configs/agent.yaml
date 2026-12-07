@@ -1,0 +1,40 @@
+# Project 2B, step 7: the investigation agent (foundations). Read by scripts/p2b_07a_case_store.py and
+# scripts/p2b_07b_agent_runs.py. No secret here: the API key is read by the SDK from the ANTHROPIC_API_KEY
+# environment variable (set once with `setx`, never written in the repository).
+
+case_store:
+  # DuckDB file holding the transactions WITHOUT labels, sorted twice (by sender, by receiver) so that "all
+  # payments of account X" reads a few row groups instead of 32 million rows. Rebuilt by p2b_07a.
+  file: case_store.duckdb          # under data/interim/medium/agent/
+  memory_limit: 4GB                # DuckDB working memory (16 GB PC: Python + DuckDB stay well under 8 GB)
+  threads: 6                       # leaves cores for Windows and the IDE
+  lookahead_hours: 0               # tools see the past only (0 = nothing after the alert). A real analyst opens the
+                                   # alert days later and sees what followed; >0 simulates that (later experiment)
+
+cases:
+  seed: 42
+  n_test: 60                       # evaluation cases drawn from the TEST alerts (days 13-15)
+  positive_share: 0.5              # stratified: 30 laundering + 30 not, so precision AND recall are measurable;
+                                   # results are also re-weighted to the true alert precision (59 %)
+  n_dev: 20                        # development cases from the VALIDATION alerts (days 10-12): prompts are tuned
+                                   # on these only, never on the test cases
+
+agent:
+  models: [claude-haiku-5-5, claude-sonnet-5-5]   # cheap / strong; the teacher for later steps is the best one
+  max_tokens: 4000                 # per call (thinking + tool calls + report)
+  max_steps: 12                    # tool rounds per case before the harness forces a stop
+  max_report_retries: 2            # invalid report (schema or citations) -> sent back with the errors, at most twice
+  show_model_score: true           # give the agent the model probability and SHAP reasons (as an analyst sees them)
+  list_limit: 25                   # max rows returned by a listing tool (hub accounts have thousands)
+  workers: 4                       # cases investigated in parallel (threads); lower it if the API rate-limits
+  max_retries: 6                   # SDK retries on rate limit / overload, with backoff
+
+budget:
+  # list prices per million tokens (platform.claude.com/docs/en/models/overview, December 2026); Haiku 5.5 is
+  # "from" 0.10 / 0.50 (tiered): the upper tier is not published on the overview page, so we take a cautious 1 / 5
+  prices_usd_per_mtok:
+    claude-sonnet-5-5: {input: 2.0, output: 10.0}
+    claude-haiku-5-5: {input: 1.0, output: 5.0}
+  max_cost_usd: 25                 # the run stops starting new cases once the estimated spend reaches this
+                                   # (full step-7 run: 60 cases x 2 models x 2 modes; set a spend limit in the
+                                   # Claude Console as well)

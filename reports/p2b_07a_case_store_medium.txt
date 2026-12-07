@@ -1,0 +1,18 @@
+
+=== 1. Validation alerts (out-of-sample for LightGBM) =====================
+valid (days 10-12): 4,690 alerts, precision 78.9%, with a documented pattern 78.4%, mean probability 0.789
+test (days 13-15): 6,883 alerts, precision 59.1%, with a documented pattern 57.7%, mean probability 0.589
+
+=== 2. Cases and labels ===================================================
+dev: 20 cases, 12 laundering, 12 in a documented pattern
+test: 60 cases, 30 laundering, 30 in a documented pattern
+labels.parquet holds the truth; the case store and the agent never read it
+
+=== 3. DuckDB case store (label-free) =====================================
+31,898,238 transactions (stored twice: by sender, by receiver), 11,573 alerts, 2.14 GB, built in 111 s; label check passed
+profile of the busiest sender: 0.306 s, 942 characters
+7-day listing of the busiest sender: 0.094 s, 4,683 characters
+pair history of an alert: 0.061 s, 161 characters
+72 h upstream of an alert sender: 0.028 s, 149 characters
+(busiest sender 70|100428660 has 1,076,979 payments in the data)
+run time: 154 s
