@@ -24,6 +24,7 @@ import pandas as pd
 from fincrime.aml.data import LABEL_COLS
 from fincrime.aml.rules import RULES
 from fincrime.aml.spark_features import BEHAVIOUR_FEATURES
+from fincrime.aml.spark_graph import GRAPH_FEATURES, GRAPH_SHARES
 
 RULE_FLAGS = [f"rule_{r}" for r in RULES]
 RULE_NUMERIC = ["out_new_receivers", "in_new_senders", "out_new_base", "in_new_base", "received_usd", "sent_usd",
@@ -36,10 +37,15 @@ LINEAR = NUMERIC + RULE_FLAGS
 FULL = NUMERIC + CATEGORICAL + RULE_FLAGS
 NO_ARTEFACTS = [c for c in FULL if c not in ARTEFACTS]
 FEATURE_SETS = {"rules_only": RULE_FLAGS, "linear": LINEAR, "full": FULL, "no_artefacts": NO_ARTEFACTS}
+# Step 4: + two-hop upstream graph features (fincrime.aml.spark_graph)
+GRAPH = GRAPH_FEATURES + GRAPH_SHARES
+FULL_GRAPH = FULL + GRAPH
+NO_ARTEFACTS_GRAPH = NO_ARTEFACTS + GRAPH
 
 # Columns kept next to the features for evaluation only (segments, bootstrap groups): never model inputs.
 FORBIDDEN = set(LABEL_COLS) | {"tx_id", "from_key", "to_key", "from_entity_id", "to_entity_id", "day", "block",
-                               "timestamp", "sender_laundered_in_train", "attempt_started_before"}  # fmt: skip
+                               "timestamp", "sender_laundered_in_train", "attempt_started_before",
+                               "ibm_block"}  # fmt: skip
 
 
 def check_no_leak(features: list[str]) -> None:
@@ -83,17 +89,26 @@ def correct_probability(p: np.ndarray, neg_rate: float) -> np.ndarray:
     return odds / (1 + odds)
 
 
-def iter_parquet(path: str, columns: list[str], batch_size: int = 500_000) -> Iterator[pd.DataFrame]:
-    """Read a parquet file or folder batch by batch (pyarrow.dataset): the whole table never sits in memory."""
+def iter_parquet(path: str, columns: list[str], batch_size: int = 500_000,
+                 where: dict[str, str] | None = None) -> Iterator[pd.DataFrame]:  # fmt: skip
+    """Read a parquet file or folder batch by batch (pyarrow.dataset): the whole table never sits in memory.
+
+    `where` = {column: value} keeps only matching rows (e.g. {"block": "test"} on a folder partitioned by block:
+    pyarrow then reads only the matching sub-folders, "partition pruning").
+    """
     import pyarrow.dataset as ds
 
-    for batch in ds.dataset(path, format="parquet", partitioning="hive").to_batches(columns=columns,
-                                                                                   batch_size=batch_size):  # fmt: skip
+    flt = None
+    for col, val in (where or {}).items():
+        cond = ds.field(col) == val
+        flt = cond if flt is None else flt & cond
+    data = ds.dataset(path, format="parquet", partitioning="hive")
+    for batch in data.to_batches(columns=columns, filter=flt, batch_size=batch_size):
         yield batch.to_pandas()
 
 
 def score_parquet(path: str, keep: list[str], scorers: dict[str, tuple[list[str], Callable[[pd.DataFrame], Any]]],
-                  batch_size: int = 500_000) -> pd.DataFrame:  # fmt: skip
+                  batch_size: int = 500_000, where: dict[str, str] | None = None) -> pd.DataFrame:  # fmt: skip
     """Score every row of a parquet table with several models, batch by batch.
 
     scorers = {name: (feature columns, function(batch DataFrame) -> scores)}. Returns the `keep` columns plus one
@@ -101,7 +116,7 @@ def score_parquet(path: str, keep: list[str], scorers: dict[str, tuple[list[str]
     """
     cols = sorted(set(keep) | {c for feats, _ in scorers.values() for c in feats})
     parts = []
-    for b in iter_parquet(path, cols, batch_size):
+    for b in iter_parquet(path, cols, batch_size, where):
         part = b[keep].copy()
         for name, (_, fn) in scorers.items():
             part[f"score_{name}"] = np.asarray(fn(b), dtype="float32")
