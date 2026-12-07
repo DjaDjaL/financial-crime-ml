@@ -1,0 +1,12 @@
+# Project 2B step 5: GNN on the daily-refreshed account graph (src/fincrime/aml/gnn.py). Chosen a priori.
+seed: 42
+hidden: 32            # embedding size per account (8 GB GPU: 2.08 M accounts x 32 floats per layer)
+layers: 2             # 2 hops, both directions
+cat_dim: 4            # learned embedding size of each categorical transaction feature
+lr: 0.001
+weight_decay: 0.00001
+epochs: 400           # upper bound; early stopping on validation PR-AUC (sample). 40 was too few: the first
+                      # run was still improving at epoch 40 (one epoch = 8 training days = about 3 s on the GPU)
+patience: 25          # epochs without improvement before stopping (the validation curve is noisy epoch to epoch)
+neg_sample_rate: 0.05 # training and early-stopping samples: all laundering + 5 % of the rest (as LightGBM)
+score_batch: 1000000  # transactions scored at a time on the GPU
