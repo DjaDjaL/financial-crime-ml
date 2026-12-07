@@ -1,0 +1,194 @@
+
+=== 1. Raw files (fingerprints and first lines, before any parsing) =======
+HI-Small_Trans.csv: 475.7 MB, sha256 = b19d39f515523373f991b689c07e11e7b0b95c17a2c27a87d91584ae16c5b040
+    | Timestamp,From Bank,Account,To Bank,Account,Amount Received,Receiving Currency,Amount Paid,Payment Currency,Payment Format,Is Laundering
+    | 2022/09/01 00:20,010,8000EBD30,010,8000EBD30,3697.34,US Dollar,3697.34,US Dollar,Reinvestment,0
+    | 2022/09/01 00:20,03208,8000F4580,001,8000F5340,0.01,US Dollar,0.01,US Dollar,Cheque,0
+    | 2022/09/01 00:00,03209,8000F4670,03209,8000F4670,14675.57,US Dollar,14675.57,US Dollar,Reinvestment,0
+HI-Small_Patterns.txt: 0.3 MB, sha256 = 2c546b5ce6009e73851f0139af053cf845f08bf92f3bc82fe1eb937dec2ef39b
+    | BEGIN LAUNDERING ATTEMPT - FAN-OUT:  Max 16-degree Fan-Out
+    | 2022/09/01 00:06,021174,800737690,012,80011F990,2848.96,Euro,2848.96,Euro,ACH,1
+    | 2022/09/01 04:33,021174,800737690,020,80020C5B0,8630.40,Euro,8630.40,Euro,ACH,1
+    | 2022/09/01 09:14,021174,800737690,020,80006A5E0,35642.49,Yuan,35642.49,Yuan,ACH,1
+HI-Small_accounts.csv: 34.1 MB, sha256 = 786808526e33cfc441212dd6fccda7edfc24172149bed59c6ef59b186836b014
+    | Bank Name,Bank ID,Account Number,Entity ID,Entity Name
+    | Portugal Bank #4507,331579,80B779D80,80062E240,Sole Proprietorship #50438
+    | Canada Bank #27,210,809D86900,800C998A0,Corporation #33520
+    | UK Bank #33,21884,80812BE00,800C47F50,Partnership #35397
+
+=== 2. Transactions: read and data contract ===============================
+rows: 5,078,345 | columns: 11 | memory: 662 MB
+laundering: 5,177 (0.102 %), i.e. 1 in 981
+(IBM paper, Table 4, HI-Small: ~5M transactions, ~3.6K laundering, 1 in 981)
+fully identical rows: 9 (kept: two identical payments can both be real)
+zero amounts: paid 0, received 0
+file sorted by timestamp: False (no code relies on it)
+
+=== 3. Time span and laundering by day ====================================
+first: 2022-09-01 00:00:00 | last: 2022-09-18 16:18:00
+           date     rows  laundering  share_rows_%  laundering_rate_%  share_of_laundering_%
+day                                                                                         
+0    2022-09-01  1114921         322        21.954              0.029                  6.220
+1    2022-09-02   754449         408        14.856              0.054                  7.881
+2    2022-09-03   207382         391         4.084              0.189                  7.553
+3    2022-09-04   207430         407         4.085              0.196                  7.862
+4    2022-09-05   482650         471         9.504              0.098                  9.098
+5    2022-09-06   482089         531         9.493              0.110                 10.257
+6    2022-09-07   482751         497         9.506              0.103                  9.600
+7    2022-09-08   482773         539         9.507              0.112                 10.411
+8    2022-09-09   654467         514        12.887              0.079                  9.929
+9    2022-09-10   208325         442         4.102              0.212                  8.538
+10   2022-09-11      396         232         0.008             58.586                  4.481
+11   2022-09-12      281         170         0.006             60.498                  3.284
+12   2022-09-13      184         106         0.004             57.609                  2.048
+13   2022-09-14      121          70         0.002             57.851                  1.352
+14   2022-09-15       46          28         0.001             60.870                  0.541
+15   2022-09-16       46          26         0.001             56.522                  0.502
+16   2022-09-17       23          15         0.000             65.217                  0.290
+17   2022-09-18       11           8         0.000             72.727                  0.155
+laundering rate by hour (min / max over hours): 0.028 % / 0.174 %
+distinct timestamps: 15,018 for 5,078,345 rows (minute precision: ties are common)
+
+=== 4. Accounts, banks and entities =======================================
+distinct accounts, key = bank + number: 515,088 | number alone: 515,080
+  -> number alone is NOT a sufficient key
+senders: 496,999 | receivers: 420,640 | only receive: 18,089 | only send: 94,448
+distinct banks: 30,470
+accounts file header: ['Bank Name', 'Bank ID', 'Account Number', 'Entity ID', 'Entity Name']
+column mapping used: {'bank': 'Bank ID', 'account': 'Account Number', 'entity_id': 'Entity ID', 'entity_name': 'Entity Name', 'bank_name': 'Bank Name'}
+accounts file: 518,581 rows | distinct keys: 518,581 | duplicated keys: 0
+transaction accounts found in the accounts file: 515,088 / 515,088 (100.000 %)
+accounts of the file never seen in transactions: 3,493
+entities: 166,207 | accounts per entity: mean 3.12, max 7,820, share of entities with >1 account 38.216 %
+transactions with sender entity known: 100.000 % | receiver: 100.000 %
+same-entity transfers (between two accounts of one owner): 661,334 (13.023 %), laundering rate 0.005 %
+laundering by SENDER entity type (our parsing of entity names, see data.entity_type):
+                        rows  laundering  share_rows_%  laundering_rate_%  share_of_laundering_%
+from_entity_type                                                                                
+Sole Proprietorship  1790830        1552        35.264              0.087                 29.979
+Partnership          1781367        1805        35.078              0.101                 34.866
+Corporation          1409470        1783        27.755              0.127                 34.441
+Country                91852          31         1.809              0.034                  0.599
+Individual              4323           6         0.085              0.139                  0.116
+Direct                   503           0         0.010              0.000                  0.000
+
+=== 5. Payment formats, currencies, self-transfers ========================
+by payment format:
+                   rows  laundering  share_rows_%  laundering_rate_%  share_of_laundering_%
+payment_format                                                                             
+Cheque          1864331         324        36.711              0.017                  6.258
+Credit Card     1323324         206        26.058              0.016                  3.979
+ACH              600797        4483        11.831              0.746                 86.595
+Cash             490891         108         9.666              0.022                  2.086
+Reinvestment     481056           0         9.473              0.000                  0.000
+Wire             171855           0         3.384              0.000                  0.000
+Bitcoin          146091          56         2.877              0.038                  1.082
+by payment currency:
+                      rows  laundering  share_rows_%  laundering_rate_%  share_of_laundering_%
+payment_currency                                                                              
+US Dollar          1895172        1912        37.319              0.101                 36.933
+Euro               1168297        1372        23.005              0.117                 26.502
+Swiss Franc         234860         193         4.625              0.082                  3.728
+Yuan                213752         184         4.209              0.086                  3.554
+Shekel              192184          95         3.784              0.049                  1.835
+Rupee               190202         167         3.745              0.088                  3.226
+UK Pound            180738         132         3.559              0.073                  2.550
+Yen                 155209         155         3.056              0.100                  2.994
+Ruble               155178         133         3.056              0.086                  2.569
+Bitcoin             146066          56         2.876              0.038                  1.082
+Canadian Dollar     140042         128         2.758              0.091                  2.472
+Australian Dollar   136769         127         2.693              0.093                  2.453
+Mexican Peso        110159          92         2.169              0.084                  1.777
+Saudi Riyal          89014         374         1.753              0.420                  7.224
+Brazil Real          70703          57         1.392              0.081                  1.101
+cross-currency: 72,170 rows (1.421 %), laundering rate 0.000 % vs 0.103 % otherwise
+self-transfer: 591,212 rows (11.642 %), laundering rate 0.002 % vs 0.115 % otherwise
+same bank: 691,332 rows (13.613 %), laundering rate 0.015 % vs 0.116 % otherwise
+payment formats of self-transfers:
+payment_format
+Reinvestment    481056
+ACH              71347
+Bitcoin          26317
+Cheque            6066
+Credit Card       4176
+Cash              1455
+Wire               795
+
+=== 6. Amounts (within the most frequent payment currency) ================
+currency: US Dollar (37.319 % of rows)
+amount paid quantiles [0.01, 0.25, 0.5, 0.75, 0.99]:
+  legitimate: [2.4600000e+00 1.6023000e+02 9.0148000e+02 5.2894100e+03 3.1123369e+06]
+  laundering: [4.51200000e+01 2.29635000e+03 5.97008000e+03 1.40790800e+04
+ 1.31102463e+07]
+amount multiple of    1: 1.224 % of rows, laundering rate 0.099 % vs 0.101 %
+amount multiple of  100: 0.012 % of rows, laundering rate 0.424 % vs 0.101 %
+amount multiple of 1000: 0.001 % of rows, laundering rate 0.000 % vs 0.101 %
+same currency but amount paid != amount received: 0 rows (fees? to understand)
+
+=== 7. Exchange rates implied by cross-currency transactions ==============
+                                         n  median_rate    cv
+payment_currency receiving_currency                          
+US Dollar        Euro                15838        0.853 0.002
+Euro             US Dollar           11060        1.172 0.001
+Yuan             US Dollar            6675        0.149 0.013
+US Dollar        Yuan                 2547        6.698 0.000
+                 Swiss Franc          2507        0.915 0.000
+                 UK Pound             2489        0.774 0.003
+                 Rupee                2310       73.444 0.002
+                 Shekel               2204        3.377 0.000
+                 Yen                  2027      105.400 0.000
+                 Ruble                1934       77.804 0.000
+UK Pound         US Dollar            1772        1.292 0.000
+US Dollar        Canadian Dollar      1531        1.319 0.001
+                 Bitcoin              1496        0.000 0.123
+                 Australian Dollar    1391        1.413 0.000
+Yuan             Euro                 1230        0.127 0.009
+Yen              US Dollar            1045        0.009 0.035
+US Dollar        Mexican Peso          911       21.143 0.000
+                 Saudi Riyal           838        3.751 0.000
+Rupee            US Dollar             803        0.014 0.003
+US Dollar        Brazil Real           757        5.647 0.000
+pairs with >= 50 transactions: 67 | max coefficient of variation: 1.24e-01
+
+=== 8. Laundering patterns file ===========================================
+parser counts: {'attempts': 370, 'tx_lines': 3209, 'outside_block': 0, 'bad_field_count': 0, 'unclosed': 0, 'blank': 370}
+                attempts   tx  tx_median  duration_h_median  duration_h_p90  duration_h_max
+pattern_type                                                                               
+GATHER-SCATTER        51  716     14.000            150.817         183.833         202.267
+SCATTER-GATHER        44  626     14.000             88.767          95.495          95.933
+STACK                 43  466     10.000             73.317         100.997         114.050
+FAN-OUT               48  342      7.000             76.658          94.708          96.017
+FAN-IN                40  318      8.000             84.933          94.697          95.817
+CYCLE                 54  287      4.000             71.883          90.350          95.617
+BIPARTITE             49  263      4.000             24.333          43.123          47.433
+RANDOM                41  191      3.000             46.000          86.633          91.567
+pattern details (text after ':'), most frequent: {'': 136, 'Max 2 hops': 19, 'Max 2-degree Fan-In': 14, 'Max 1 hops': 13, 'Max 3 hops': 12, 'Max 1-degree Fan-In': 12}
+labels inside the patterns file: {1: 3209}
+attempt duration over all attempts: median 74.7 h, p90 110.2 h, max 202.3 h
+matching with transactions: {'pattern_rows': 3209, 'ambiguous_pattern_rows': 0, 'transactions_matched': 3209, 'pattern_rows_not_found': 0}
+laundering transactions inside a documented attempt: 3,209 / 5,177 (61.986 %)
+matched pattern transactions labelled legitimate: 0
+laundering transactions by pattern type (after matching):
+pattern_type
+<no documented pattern>    1968
+GATHER-SCATTER              716
+SCATTER-GATHER              626
+STACK                       466
+FAN-OUT                     342
+FAN-IN                      318
+CYCLE                       287
+BIPARTITE                   263
+RANDOM                      191
+
+=== 9. Accounts involved in laundering ====================================
+accounts sending laundering: 3,376 | receiving: 3,984 | either: 6,357 (1.234 % of accounts)
+for accounts that send laundering: share of their outgoing transactions that are laundering: median 25.000 %, mean 26.243 %
+outgoing transactions of these accounts AFTER their first laundering: 459,740, of which laundering 0.392 % (vs base rate 0.102 %)
+out-degree (distinct receivers): median 3 / p90 6 for laundering accounts vs median 1 / p90 4 for others
+in-degree (distinct senders): median 4 / p90 7 for laundering accounts vs median 2 / p90 4 for others
+
+=== 10. Output ============================================================
+data/interim/aml_clean.parquet: 5,078,345 rows x 26 columns, 248 MB
+columns: ['timestamp', 'from_bank', 'from_account', 'to_bank', 'to_account', 'amount_received', 'receiving_currency', 'amount_paid', 'payment_currency', 'payment_format', 'is_laundering', 'from_key', 'to_key', 'day', 'hour', 'self_transfer', 'same_bank', 'cross_currency', 'from_entity_id', 'from_entity_type', 'to_entity_id', 'to_entity_type', 'same_entity', 'attempt_id', 'pattern_type', 'pattern_detail']
+label-derived columns (never model inputs): is_laundering, attempt_id, pattern_type, pattern_detail
+run time: 155 s

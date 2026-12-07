@@ -1,13 +1,20 @@
 # Data (never versioned)
 
-Set up the Kaggle CLI once: `uv tool install kaggle` (or `pip install kaggle`), API token in `~/.kaggle/kaggle.json`.
+Set up the Kaggle CLI once: `uv tool install kaggle`. New-format tokens (`KGAT_...`) go in `~/.kaggle/access_token`
+(Windows: `%USERPROFILE%\.kaggle\access_token`); older ones in `~/.kaggle/kaggle.json`. Never in the repository.
 Download only the files the project uses (the full IBM dataset includes files of up to 180 million rows).
 
 ```bash
 # 2b — IBM AML, HI-Small only
 kaggle datasets download -d ealtman2019/ibm-transactions-for-anti-money-laundering-aml -f HI-Small_Trans.csv    -p data/raw/ibm_aml
 kaggle datasets download -d ealtman2019/ibm-transactions-for-anti-money-laundering-aml -f HI-Small_Patterns.txt -p data/raw/ibm_aml
-# also the HI-Small accounts file if listed on the dataset page (check its exact name in the "Data" tab)
+kaggle datasets download -d ealtman2019/ibm-transactions-for-anti-money-laundering-aml -f HI-Small_accounts.csv -p data/raw/ibm_aml
+# main dataset of project 2B (decision 28): HI-Medium, 2.9 GB of transactions
+kaggle datasets download -d ealtman2019/ibm-transactions-for-anti-money-laundering-aml -f HI-Medium_Trans.csv    -p data/raw/ibm_aml
+kaggle datasets download -d ealtman2019/ibm-transactions-for-anti-money-laundering-aml -f HI-Medium_Patterns.txt -p data/raw/ibm_aml
+kaggle datasets download -d ealtman2019/ibm-transactions-for-anti-money-laundering-aml -f HI-Medium_accounts.csv -p data/raw/ibm_aml
+# unzip if Kaggle delivered .zip files (PowerShell):
+# Get-ChildItem data/raw/ibm_aml/*.zip | ForEach-Object { Expand-Archive $_ -DestinationPath data/raw/ibm_aml -Force; Remove-Item $_ }
 
 # 2a — IEEE-CIS: join the competition and accept its rules on Kaggle first; training files only
 kaggle competitions download -c ieee-fraud-detection -f train_transaction.csv -p data/raw/ieee

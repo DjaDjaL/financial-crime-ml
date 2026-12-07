@@ -1200,7 +1200,7 @@ requires-dist = [
     { name = "pyarrow", specifier = ">=16" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pypdf", marker = "extra == 'agent'", specifier = ">=4.2" },
-    { name = "pyspark", marker = "extra == 'aml'", specifier = ">=3.5" },
+    { name = "pyspark", marker = "extra == 'aml'", specifier = ">=4.0,<5" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "rank-bm25", marker = "extra == 'agent'", specifier = ">=0.2" },

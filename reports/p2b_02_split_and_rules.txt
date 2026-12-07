@@ -1,0 +1,125 @@
+loaded data/interim/aml_clean.parquet: 5,078,345 rows x 26 columns
+
+=== 1. Exchange rates and amounts in USD ==================================
+                   usd_per_unit      source      direct  n_direct     inverse  n_inverse  direct_vs_inverse_gap
+currency                                                                                                       
+Australian Dollar        0.7078      direct      0.7078       147      0.7078       1391                 0.0000
+Bitcoin             11,874.4025     inverse 11,881.6232        13 11,874.4025       1496                 0.0006
+Brazil Real              0.1771      direct      0.1771        81      0.1771        757                 0.0000
+Canadian Dollar          0.7580      direct      0.7580       560      0.7580       1531                 0.0000
+Euro                     1.1718      direct      1.1718     11060      1.1718      15838                 0.0000
+Mexican Peso             0.0473      direct      0.0473       292      0.0473        911                 0.0000
+Ruble                    0.0129      direct      0.0129       170      0.0129       1934                 0.0000
+Rupee                    0.0136      direct      0.0136       803      0.0136       2310                 0.0000
+Saudi Riyal              0.2666      direct      0.2666        64      0.2666        838                 0.0000
+Shekel                   0.2961      direct      0.2961        47      0.2961       2204                 0.0000
+Swiss Franc              1.0929      direct      1.0929       220      1.0929       2507                 0.0000
+UK Pound                 1.2917      direct      1.2917      1772      1.2917       2489                 0.0000
+US Dollar                1.0000  definition         NaN         0         NaN          0                    NaN
+Yen                      0.0095      direct      0.0095      1045      0.0095       2027                 0.0000
+Yuan                     0.1493      direct      0.1493      6675      0.1493       2547                 0.0000
+check on 72,170 cross-currency rows: |received in USD / paid in USD - 1| median 2.50e-06, p99 5.28e-02, max 8.09e-01
+amount_usd quantiles [1, 25, 50, 75, 99 %]:
+  legitimate: [2.19000000e+00 1.58000000e+02 8.91030000e+02 5.27383000e+03
+ 3.09971532e+06]
+  laundering: [4.33600000e+01 2.16056000e+03 5.87881000e+03 1.37585000e+04
+ 1.57931981e+07]
+
+=== 2. Atypical days and the largest entity ===============================
+payment format mix (% of the day's transactions):
+payment_format      ACH  Bitcoin    Cash  Cheque  Credit Card  Reinvestment   Wire
+0                7.7623   2.8207  6.0037 23.0255      14.9625       43.1471 2.2782
+1               13.4583   2.8050 11.2623 40.7614      27.9611        0.0000 3.7520
+8               13.5658   2.7806 10.9205 40.8843      28.3301        0.0000 3.5187
+days 4-7 (mean) 12.0920   2.9462 10.7092 41.1481      29.3035        0.0000 3.8009
+transactions per day by sender entity type (thousands):
+from_entity_type  Corporation  Country  Direct  Individual  Partnership  Sole Proprietorship
+day                                                                                         
+0                    333.0180  18.5030  0.1190      1.2360     394.6530             367.3920
+1                    207.2510  13.3630  0.0600      0.5710     265.6520             267.5520
+4                    129.4800   9.1910  0.0470      0.3240     167.9900             175.6180
+8                    181.1600  11.4590  0.0570      0.5200     230.7280             230.5430
+largest entities by accounts used in transactions: {('800DB93F0', 'Corporation'): 7820, ('800FE9980', 'Country'): 6677, ('800E84E60', 'Corporation'): 4645, ('800B49C40', 'Sole Proprietorship'): 3743, ('800CCD520', 'Corporation'): 3402}
+largest entity 800DB93F0: 58,596 transactions (1.154 %), laundering rate 0.118 %, formats {'Cheque': 20002, 'Credit Card': 16969, 'ACH': 8446}
+                     entities  accounts  accounts_per_entity
+type                                                        
+Corporation             55530    171475               3.0880
+Country                     2      6692           3,346.0000
+Direct                      2        67              33.5000
+Individual                134       730               5.4478
+Partnership             55170    188276               3.4127
+Sole Proprietorship     55369    147848               2.6702
+
+=== 3. Temporal split: candidates and the frozen split ====================
+--- A. IBM-like 60/20/20 by transactions, all 18 days
+                     first                 last     rows  share_rows_%  laundering  rate_%  in_documented_attempt  attempt_started_before_block_%
+block                                                                                                                                            
+train  2022-09-01 00:00:00  2022-09-06 13:36:00  3047216       60.0041        2299  0.0754                   1178                          0.0000
+valid  2022-09-06 13:37:00  2022-09-08 16:12:00  1015565       19.9980        1081  0.1064                    692                         58.6705
+test   2022-09-08 16:13:00  2022-09-18 16:18:00  1015564       19.9979        1797  0.1769                   1339                         39.8058
+--- B. 60/20/20 by transactions, main period (days 0-9)
+                      first                 last     rows  share_rows_%  laundering  rate_%  in_documented_attempt  attempt_started_before_block_%
+block                                                                                                                                             
+train   2022-09-01 00:00:00  2022-09-06 13:34:00  3046524       59.9905        2297  0.0754                   1177                          0.0000
+valid   2022-09-06 13:35:00  2022-09-08 16:09:00  1015295       19.9926        1082  0.1066                    693                         58.7302
+test    2022-09-08 16:10:00  2022-09-10 23:59:00  1015418       19.9951        1143  0.1126                    684                         61.9883
+unused  2022-09-11 00:05:00  2022-09-18 16:18:00     1108        0.0218         655 59.1155                    655                         98.4733
+--- C. FROZEN: days 0-5 / 6-7 / 8-9, tail unused
+                      first                 last     rows  share_rows_%  laundering  rate_%  in_documented_attempt  attempt_started_before_block_%
+block                                                                                                                                             
+train   2022-09-01 00:00:00  2022-09-06 23:59:00  3248921       63.9760        2530  0.0779                   1312                          0.0000
+valid   2022-09-07 00:00:00  2022-09-08 23:59:00   965524       19.0126        1036  0.1073                    657                         63.9269
+test    2022-09-09 00:00:00  2022-09-10 23:59:00   862792       16.9896         956  0.1108                    585                         64.1026
+unused  2022-09-11 00:05:00  2022-09-18 16:18:00     1108        0.0218         655 59.1155                    655                         98.4733
+
+=== 4. Rule features (past only) and thresholds learned on train ==========
+features computed on all 5,078,345 rows in 17 s (history crosses blocks)
+thresholds (train quantile 0.999, floors 3/3): {'fan_out': 10039.0, 'fan_in': 46.0}
+feature quantiles on train [50, 90, 99, 99.9 %]:
+   out_new_receivers: [0.0000e+00 4.0000e+00 5.7610e+03 1.0039e+04]
+      in_new_senders: [ 0.  2.  5. 46.]
+        received_usd: [3.71300000e+02 1.41020000e+05 1.52493927e+07 2.36392988e+08]
+        struct_count: [  0.   2. 398. 583.]
+    reciprocal_count: [0. 0. 0. 0.]
+
+=== 5. What each rule catches (TRAIN only) ================================
+              fires_%  laundering_rate_when_fired_%    lift  recall_%
+rule                                                                 
+fan_out        0.1013                        0.1520  1.9516    0.1976
+fan_in         0.1027                        0.1498  1.9241    0.1976
+pass_through   0.9626                        0.3421  4.3937    4.2292
+structuring    0.2678                        0.0919  1.1807    0.3162
+reciprocal     0.0564                        7.3184 93.9799    5.2964
+any rule       1.4861                        0.5219  6.7026    9.9605
+train base rate: 0.078 %
+laundering rate by number of rules fired (train):
+      rows  rate_%
+n                 
+0  3200640  0.0712
+1    48130  0.5090
+2      151  4.6358
+
+=== 6. Rule score on validation and test ==================================
+valid: n=965524.0000, base_rate=0.0011, pr_auc=0.0063, roc_auc=0.7485, recall@1%=0.0946, precision@1%=0.0102, max_recall@1%=1.0000, recall@0.1%=0.0627, precision@0.1%=0.0674, recall@0.5%=0.0676, precision@0.5%=0.0145
+test: n=862792.0000, base_rate=0.0011, pr_auc=0.0063, roc_auc=0.7446, recall@1%=0.1140, precision@1%=0.0126, max_recall@1%=1.0000, recall@0.1%=0.0502, precision@0.1%=0.0557, recall@0.5%=0.0680, precision@0.5%=0.0151
+F1 (laundering class): alert rate chosen on validation = 0.10% (valid F1 0.0650); test F1 at that rate = 0.0528
+reference (IBM paper, HI-Small, their split): GIN 28.7 %, PNA 56.8 %, graph features + LightGBM 62.9 %
+test PR-AUC 0.0063, 95 % interval by sender entity [0.0044, 0.0111] (200 resamples)
+
+=== 7. Test recall by laundering pattern (alert rates 0.5 % and chosen rate) 
+                         laundering  recall@0.50%  recall@0.10%
+pattern                                                        
+<no documented pattern>         371        0.0081        0.0081
+GATHER-SCATTER                  127        0.0315        0.0236
+SCATTER-GATHER                  110        0.1182        0.0636
+STACK                            84        0.1905        0.1310
+FAN-OUT                          65        0.0308        0.0308
+FAN-IN                           57        0.0526        0.0526
+CYCLE                            55        0.1455        0.1091
+BIPARTITE                        44        0.0682        0.0455
+RANDOM                           43        0.3023        0.2558
+share of test laundering where each rule fires: fan_out 0.000 %, fan_in 0.209 %, pass_through 6.904 %, structuring 0.105 %, reciprocal 6.904 %
+
+=== 8. Output =============================================================
+data/interim/aml_step2.parquet: 5,078,345 rows x 43 columns
+run time: 123 s

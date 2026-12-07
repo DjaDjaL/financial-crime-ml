@@ -5,6 +5,12 @@ mlflow_uri: mlruns
 ibm_aml:
   transactions: data/raw/ibm_aml/HI-Small_Trans.csv
   patterns: data/raw/ibm_aml/HI-Small_Patterns.txt
+  accounts: data/raw/ibm_aml/HI-Small_accounts.csv
+ibm_aml_medium:   # project 2B main dataset (decision 28): 32 M transactions, read with PySpark
+  transactions: data/raw/ibm_aml/HI-Medium_Trans.csv
+  patterns: data/raw/ibm_aml/HI-Medium_Patterns.txt
+  accounts: data/raw/ibm_aml/HI-Medium_accounts.csv
+  interim: data/interim/medium
 ieee:
   transactions: data/raw/ieee/train_transaction.csv
   identity: data/raw/ieee/train_identity.csv

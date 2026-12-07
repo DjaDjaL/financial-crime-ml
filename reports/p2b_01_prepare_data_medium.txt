@@ -1,0 +1,208 @@
+
+=== 0. Spark session ======================================================
+Spark 4.3.0 | master local[*] | cores 22 | driver memory 10g | UI http://localhost:4040 while running
+
+=== 1. Raw files (fingerprints and first lines, before any parsing) =======
+HI-Medium_Trans.csv: 3,031.8 MB, sha256 = 3126afb8155e7c8815d62bc5370549a7b5ae6bf7dfe872b3cd7813e66a3d7ff5
+    | Timestamp,From Bank,Account,To Bank,Account,Amount Received,Receiving Currency,Amount Paid,Payment Currency,Payment Format,Is Laundering
+    | 2022/09/01 00:17,020,800104D70,020,800104D70,6794.63,US Dollar,6794.63,US Dollar,Reinvestment,0
+    | 2022/09/01 00:02,03196,800107150,03196,800107150,7739.29,US Dollar,7739.29,US Dollar,Reinvestment,0
+HI-Medium_Patterns.txt: 2.3 MB, sha256 = d612cd7ed6f7761c0e36f3b788dfbae68aa0842c77145b192c777c22daba5c9f
+    | BEGIN LAUNDERING ATTEMPT - STACK
+    | 2022/09/01 05:14,00952,8139F54E0,0111632,8062C56E0,5331.44,US Dollar,5331.44,US Dollar,ACH,1
+    | 2022/09/03 13:09,0111632,8062C56E0,008456,81363F620,5602.59,US Dollar,5602.59,US Dollar,ACH,1
+HI-Medium_accounts.csv: 145.0 MB, sha256 = 0fb441d31df9ca0868803eebce718b7e85a4e385334222427c400a5ba64475f9
+    | Bank Name,Bank ID,Account Number,Entity ID,Entity Name
+    | China Bank #561,53267,817D00980,2AA1F24F180,Corporation #183669
+    | Spain Bank #18657,316997,808BB2280,2AA1EEB8540,Partnership #193780
+
+=== 2. Transactions: read and data contract ===============================
+input partitions (pieces read in parallel): 23
+rows: 31,898,238 | missing values: none | labels binary | no negative amount
+fully identical rows: 20 (kept; on Small they were 9, most likely simulator duplicates)
+
+=== Build the clean table and write it once ===============================
+accounts file header: ['Bank Name', 'Bank ID', 'Account Number', 'Entity ID', 'Entity Name'] | mapping: {'bank': 'Bank ID', 'account': 'Account Number', 'entity_id': 'Entity ID', 'entity_name': 'Entity Name', 'bank_name': 'Bank Name'}
+patterns parser counts: {'attempts': 2756, 'tx_lines': 22743, 'outside_block': 0, 'bad_field_count': 0, 'unclosed': 0, 'blank': 2756}
+patterns matching: {'pattern_rows': 22743, 'ambiguous_pattern_rows': 0, 'pattern_rows_not_found': 0}
+written data\interim\medium\aml_clean.parquet in 836 s
+rows: 31,898,238 | laundering: 35,230 (0.110 %), i.e. 1 in 905
+(IBM paper, Table 4, HI-Medium: ~32M transactions, ~35K laundering, 1 in 905)
+
+=== 3. Time span and laundering by day ====================================
+first: 2022-09-01 00:00:00 | last: 2022-09-28 15:58:00 | distinct timestamps: 26,086
+               date     rows  laundering  share_rows_%  laundering_rate_%  share_of_laundering_%
+day                                                                                             
+0    2022-09-01 Thu  4465985        1056        14.001              0.024                  2.997
+1    2022-09-02 Fri  3021258        1331         9.472              0.044                  3.778
+2    2022-09-03 Sat   828958        1373         2.599              0.166                  3.897
+3    2022-09-04 Sun   830607        1549         2.604              0.186                  4.397
+4    2022-09-05 Mon  1928599        1863         6.046              0.097                  5.288
+5    2022-09-06 Tue  1929090        2041         6.048              0.106                  5.793
+6    2022-09-07 Wed  1931015        2147         6.054              0.111                  6.094
+7    2022-09-08 Thu  1930610        2154         6.052              0.112                  6.114
+8    2022-09-09 Fri  2621004        2199         8.217              0.084                  6.242
+9    2022-09-10 Sat   831874        2081         2.608              0.250                  5.907
+10   2022-09-11 Sun   830143        1966         2.602              0.237                  5.580
+11   2022-09-12 Mon  1930240        2179         6.051              0.113                  6.185
+12   2022-09-13 Tue  1928626        2275         6.046              0.118                  6.458
+13   2022-09-14 Wed  1930957        2263         6.053              0.117                  6.424
+14   2022-09-15 Thu  1930419        2253         6.052              0.117                  6.395
+15   2022-09-16 Fri  3021866        2416         9.473              0.080                  6.858
+16   2022-09-17 Sat     2020        1199         0.006             59.356                  3.403
+17   2022-09-18 Sun     1591         916         0.005             57.574                  2.600
+18   2022-09-19 Mon     1195         695         0.004             58.159                  1.973
+19   2022-09-20 Tue      855         492         0.003             57.544                  1.397
+20   2022-09-21 Wed      586         336         0.002             57.338                  0.954
+21   2022-09-22 Thu      309         184         0.001             59.547                  0.522
+22   2022-09-23 Fri      134          84         0.000             62.687                  0.238
+23   2022-09-24 Sat      104          65         0.000             62.500                  0.185
+24   2022-09-25 Sun      102          59         0.000             57.843                  0.167
+25   2022-09-26 Mon       59          37         0.000             62.712                  0.105
+26   2022-09-27 Tue       25          14         0.000             56.000                  0.040
+27   2022-09-28 Wed        7           3         0.000             42.857                  0.009
+laundering rate by hour (min / max): 0.033 % / 0.179 %
+
+=== 4. Accounts, banks and entities =======================================
+distinct accounts, key = bank + number: 2,077,023 | number alone: 2,076,999
+senders: 2,013,639 | receivers: 1,689,937 | only receive: 63,384 | only send: 387,086
+accounts file: 2,087,786 rows | transaction accounts found in it: 2,077,023 / 2,077,023
+transactions with sender entity known: 100.000 % | receiver: 100.000 %
+entities: 668,138 | accounts per entity: mean 3.12, max 8,638, share with > 1 account 31.472 %
+same-entity transfers: 2,657,620 (8.332 %), laundering rate 0.004 %
+laundering by SENDER entity type:
+                         rows  laundering  share_rows_%  laundering_rate_%  share_of_laundering_%
+from_entity_type                                                                                 
+Sole Proprietorship  12056480       12019        37.797              0.100                 34.116
+Partnership          10494025       10532        32.898              0.100                 29.895
+Corporation           9147134       12534        28.676              0.137                 35.578
+Country                177111          91         0.555              0.051                  0.258
+Individual              23128          54         0.073              0.233                  0.153
+Direct                    360           0         0.001              0.000                  0.000
+
+=== 5. Payment formats, currencies, self-transfers ========================
+                    rows  laundering  share_rows_%  laundering_rate_%  share_of_laundering_%
+payment_format                                                                              
+Cheque          12280058        2220        38.498              0.018                  6.301
+Credit Card      8777816        1354        27.518              0.015                  3.843
+ACH              3868410       30746        12.127              0.795                 87.272
+Cash             3217531         666        10.087              0.021                  1.890
+Reinvestment     1945611           0         6.099              0.000                  0.000
+Wire             1119774           0         3.510              0.000                  0.000
+Bitcoin           689038         244         2.160              0.035                  0.693
+                       rows  laundering  share_rows_%  laundering_rate_%  share_of_laundering_%
+payment_currency                                                                               
+US Dollar          11688249       14292        36.642              0.122                 40.568
+Euro                7315958        9710        22.935              0.133                 27.562
+Yuan                2330638        2775         7.306              0.119                  7.877
+Shekel              1408707         658         4.416              0.047                  1.868
+Canadian Dollar     1078358         605         3.381              0.056                  1.717
+UK Pound            1018575        1629         3.193              0.160                  4.624
+Ruble                975525        1457         3.058              0.149                  4.136
+Australian Dollar    918569         737         2.880              0.080                  2.092
+Yen                  856132        1114         2.684              0.130                  3.162
+Swiss Franc          844623         330         2.648              0.039                  0.937
+Mexican Peso         841257         346         2.637              0.041                  0.982
+Rupee                738718         830         2.316              0.112                  2.356
+Bitcoin              688914         244         2.160              0.035                  0.693
+Brazil Real          629510         279         1.973              0.044                  0.792
+Saudi Riyal          564505         224         1.770              0.040                  0.636
+cross-currency: 485,144 rows, laundering rate 0.000 % vs 0.112 % otherwise
+self-transfer: 2,561,860 rows, laundering rate 0.003 % vs 0.120 % otherwise
+same bank: 2,805,614 rows, laundering rate 0.012 % vs 0.120 % otherwise
+payment formats of self-transfers / reinvestment by day:
+                   rows  laundering  share_rows_%  laundering_rate_%  share_of_laundering_%
+payment_format                                                                             
+Reinvestment    1945611           0         6.099              0.000                  0.000
+ACH              477592          72         1.497              0.015                  0.204
+Bitcoin          117569           0         0.369              0.000                  0.000
+Cheque            10292           0         0.032              0.000                  0.000
+Credit Card        7062           0         0.022              0.000                  0.000
+Cash               2375           0         0.007              0.000                  0.000
+Wire               1359           0         0.004              0.000                  0.000
+Reinvestment per day: [(0, 1945611)]
+
+=== 6-7. Exchange rates and amounts in USD (sections 6 and 7 of the Small report) 
+                   usd_per_unit      source     direct  n_direct    inverse  n_inverse  direct_vs_inverse_gap
+currency                                                                                                     
+Australian Dollar         0.708      direct      0.708       808      0.708      10731                  0.000
+Bitcoin              11,881.914      direct 11,881.914        55 11,880.304       7347                  0.000
+Brazil Real               0.177      direct      0.177       345      0.177       6949                  0.000
+Canadian Dollar           0.758      direct      0.758      3578      0.758      12239                  0.000
+Euro                      1.172      direct      1.172     81120      1.172     104209                  0.000
+Mexican Peso              0.047      direct      0.047      1313      0.047       9646                  0.000
+Ruble                     0.013      direct      0.013      1132      0.013      11975                  0.000
+Rupee                     0.014      direct      0.014      5465      0.014       8948                  0.000
+Saudi Riyal               0.267      direct      0.267       107      0.267       6473                  0.000
+Shekel                    0.296      direct      0.296       295      0.296      15152                  0.000
+Swiss Franc               1.093      direct      1.093       829      1.093       9899                  0.000
+UK Pound                  1.292      direct      1.292     10263      1.292      12588                  0.000
+US Dollar                 1.000  definition        NaN         0        NaN          0                    NaN
+Yen                       0.009      direct      0.009      6927      0.009      10965                  0.000
+Yuan                      0.149      direct      0.149     51333      0.149      30457                  0.000
+check on cross-currency rows: |received in USD / paid in USD - 1| median 1.89e-06, p99 3.18e-02, max 1.23e+00
+amount_usd quantiles [0.01, 0.25, 0.5, 0.75, 0.99] legitimate: [2.39, 164.04, 874.73, 4889.67, 2617368.32]
+amount_usd quantiles [0.01, 0.25, 0.5, 0.75, 0.99] laundering: [52.03, 2440.23, 6402.34, 13610.23, 18918209.27]
+                                          n  median_rate    cv
+payment_currency receiving_currency                           
+US Dollar        Euro                104209        0.853 0.004
+Euro             US Dollar            81120        1.172 0.002
+Yuan             US Dollar            51333        0.149 0.010
+US Dollar        Yuan                 30457        6.698 0.000
+                 Shekel               15152        3.377 0.000
+                 UK Pound             12588        0.774 0.002
+                 Canadian Dollar      12239        1.319 0.001
+                 Ruble                11975       77.804 0.000
+                 Yen                  10965      105.400 0.000
+                 Australian Dollar    10731        1.413 0.000
+UK Pound         US Dollar            10263        1.292 0.004
+US Dollar        Swiss Franc           9899        0.915 0.001
+                 Mexican Peso          9646       21.143 0.003
+                 Rupee                 8948       73.444 0.001
+                 Bitcoin               7347        0.000 0.129
+
+=== 8. Laundering patterns ================================================
+                attempts    tx  duration_h_median  duration_h_p90  duration_h_max
+pattern_type                                                                     
+GATHER-SCATTER       322  4289            227.358         276.493         304.667
+SCATTER-GATHER       331  3988            131.417         142.817         144.367
+STACK                336  3986            102.558         147.533         165.550
+FAN-IN               355  2315            119.167         140.430         144.067
+CYCLE                367  2235            121.817         141.113         144.450
+BIPARTITE            369  2135             42.550          65.200          70.800
+FAN-OUT              345  2128            115.550         141.567         144.250
+RANDOM               331  1667             93.500         130.883         142.217
+attempt duration: median 110.5 h, p90 144.4 h, max 304.7 h
+laundering transactions inside a documented attempt: 64.556 %
+matched pattern transactions labelled legitimate: 0
+                laundering  share_of_laundering_%
+pattern_type                                     
+<none>               12487                 35.444
+GATHER-SCATTER        4289                 12.174
+SCATTER-GATHER        3988                 11.320
+STACK                 3986                 11.314
+FAN-IN                2315                  6.571
+CYCLE                 2235                  6.344
+BIPARTITE             2135                  6.060
+FAN-OUT               2128                  6.040
+RANDOM                1667                  4.732
+
+=== 9. Accounts involved in laundering ====================================
+accounts sending laundering: 22,772 | receiving: 26,629
+for accounts that send laundering, share of their outgoing transactions that are laundering: median 20.000 %, mean 21.611 %
+their outgoing transactions AFTER their first laundering: 3,223,444, of which laundering 0.386 % (base 0.110 %)
+out-degree: other accounts median 1 / p90 4, laundering accounts median 3 / p90 7
+in-degree: other accounts median 2 / p90 4, laundering accounts median 4 / p90 8
+
+=== 10. NEW: does the label follow the money or the account? ==============
+accounts with laundering: only receive 19,085 | only send 15,228 | both 7,544
+for accounts doing both: laundering out / laundering in (USD), quantiles 10/25/50/75/90 %: [0.833, 0.942, 1.0, 1.017, 1.144] | share within +/-10 %: 73.012 %
+outgoing transactions of accounts AFTER their first laundering inflow: 1,999,662, laundering 0.690 % (if the label followed the account, this would be close to 100 %)
+
+=== 11. NEW: candidate end-of-simulation tail (as found on Small) =========
+median daily laundering rate 0.212 %; days above 10 x the median: [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27] (6,987 rows, 4,084 laundering)
+
+=== 12. Output ============================================================
+columns: ['timestamp', 'from_account', 'to_account', 'amount_received', 'receiving_currency', 'amount_paid', 'payment_currency', 'payment_format', 'to_key', 'from_key', 'from_bank', 'to_bank', 'is_laundering', 'hour', 'self_transfer', 'same_bank', 'cross_currency', 'from_entity_id', 'from_entity_type', 'to_entity_id', 'to_entity_type', 'same_entity', 'attempt_id', 'pattern_type', 'pattern_detail', 'amount_usd', 'day']
+label-derived columns (never model inputs): is_laundering, attempt_id, pattern_type, pattern_detail
+run time: 2,938 s
