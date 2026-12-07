@@ -1,0 +1,31 @@
+
+=== 1. Cases, models, modes, budget =======================================
+split test: 60 cases; models ['dry-run']; modes ['single', 'agent']; 4 threads; budget 25 USD (estimate at list prices)
+
+=== 2. Runs ===============================================================
+dry-run / single: 60 runs in 12 s, status {'ok': 60}; spent so far 0.00 USD -> test_dry-run_single.jsonl
+dry-run / agent: 60 runs in 3 s, status {'ok': 60}; spent so far 0.00 USD -> test_dry-run_agent.jsonl
+
+=== 3. Evaluation against the truth =======================================
+decision quality (escalate vs truth; real mix = 59 % laundering among alerts):
+            model               mode  cases  valid_reports  accuracy  acc_ci_low  acc_ci_high  precision  recall    f1  precision_at_real_mix  auc_confidence  typology_hit_on_patterns
+          dry-run             single     60          1.000     0.500       0.377        0.623      0.500   1.000 0.667                  0.591           0.500                     0.000
+          dry-run              agent     60          1.000     0.500       0.377        0.623      0.500   1.000 0.667                  0.591           0.500                     0.000
+LightGBM (step 6) probability >= 0.5     60          1.000     0.833       0.720        0.907      0.833   0.833 0.833                  0.878           0.935                       NaN
+reliability and cost (per case):
+  model   mode  rejected_per_case  invented_citation_cases  tool_calls  llm_calls  input_tokens  output_tokens  cost_usd_per_case  seconds_per_case
+dry-run single              0.000                    0.000       7.000      1.000       100.000         20.000              0.000             0.189
+dry-run  agent              0.000                    0.000       2.000      2.000       200.000         40.000              0.000             0.044
+
+=== 4. Example reports ====================================================
+--- escalated, truly laundering: T-163209792851 (dry-run, single), truth 1, pattern BIPARTITE
+recommendation escalate (confidence 0.5), typology NONE
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'get_pair_history', 'list_transactions', 'list_transactions', 'trace_funds_upstream']
+indicators: dry run
+summary: Dry run: this report only checks that the pipeline works end to end, no model was called.
+--- wrong decision: T-25770727326 (dry-run, single), truth 0, pattern nan
+recommendation escalate (confidence 0.5), typology NONE
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'get_pair_history', 'list_transactions', 'list_transactions', 'trace_funds_upstream']
+indicators: dry run
+summary: Dry run: this report only checks that the pipeline works end to end, no model was called.
+run time: 15 s; estimated spend 0.00 USD

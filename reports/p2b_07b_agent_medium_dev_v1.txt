@@ -1,0 +1,37 @@
+
+=== 1. Cases, models, modes, budget =======================================
+split dev: 20 cases; models ['claude-sonnet-5-5']; modes ['single', 'agent']; 4 threads; budget 25 USD (estimate at list prices)
+tag v1: prompt v1, model score shown True, lookahead 0 h
+
+=== 2. Runs ===============================================================
+claude-sonnet-5-5 / single: 20 runs in 96 s, status {'ok': 20}; spent so far 0.70 USD -> dev_claude-sonnet-5-5_single_v1.jsonl
+claude-sonnet-5-5 / agent: 20 runs in 84 s, status {'ok': 20}; spent so far 1.50 USD -> dev_claude-sonnet-5-5_agent_v1.jsonl
+
+=== 3. Evaluation against the truth =======================================
+decision quality (escalate vs truth; real mix = 59 % laundering among alerts):
+            model               mode  cases  valid_reports  accuracy  acc_ci_low  acc_ci_high  precision  recall    f1  precision_at_real_mix  auc_confidence  typology_hit_on_patterns
+claude-sonnet-5-5             single     20          1.000     0.700       0.481        0.855      0.667   1.000 0.800                  0.658           0.885                     0.083
+claude-sonnet-5-5              agent     20          1.000     0.650       0.433        0.819      0.632   1.000 0.774                  0.623           0.812                     0.167
+LightGBM (step 6) probability >= 0.5     20          1.000     0.750       0.531        0.888      0.818   0.750 0.783                  0.813           0.818                       NaN
+reliability and cost (per case):
+            model   mode  rejected_per_case  invented_citation_cases  tool_calls  llm_calls  input_tokens  output_tokens  cost_usd_per_case  seconds_per_case
+claude-sonnet-5-5 single              0.150                    0.000       7.000      1.150     6,353.000      2,114.300              0.035            17.698
+claude-sonnet-5-5  agent              0.000                    0.000       6.350      3.400     9,251.850      1,811.850              0.040            15.822
+
+=== 4. Example reports ====================================================
+--- escalated, truly laundering: V-146029301963 (claude-sonnet-5-5, single), truth 1, pattern GATHER-SCATTER
+recommendation escalate (confidence 0.58), typology FAN-IN
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'get_pair_history', 'list_transactions', 'list_transactions', 'trace_funds_upstream']
+indicators: First-ever payment between sender and receiver (new pair, no history) | Receiver is a young account (first seen 2022-09-01) that took in about $45.5k from 7 counterparties in 7 days, 5 of them new in the last 72h | Receiver's large ACH inflows ($18.1k, $9.4k, $9.2k, $6.1k) are far above its small outgoing payments, which look like repeated $23.08 cheques | Sender is a young partnership (first seen 2022-09-02) with a very thin history | The alert amount ($2,814) is larger than the sender's total inflows in the data ($1,251), so the source of funds is unclear | The sender's earlier ACH payment ($815.59 on 2022-09-11) also went to a new counterparty, and the alert payment was the next one, within about 16 hours | ACH format carries little evidential weight (simulator artefact)
+summary: On 2022-09-12 06:11, a young partnership (11848|801A74030, first seen 2022-09-02) sent $2,814.10 by ACH to another young partnership (18822|80A57B2A0, first seen 2022-09-01). The two accounts had no earlier relationship. The sender's total inflow in the visible data is about $1,251, from small cheques. It has sent only one earlier payment ($815.59 to a different new counterparty). The alert amount is therefore larger than anything the sender is seen to have received. The receiver collected about $45.5k from 7 counterparties in the last 7 days, mostly large ACH credits, and 5 of those counterparties were new in the last 72h. Its outgoing payments so far are small, regular $23.08 cheques plus a few other small payments, so no rapid pass-through is visible yet. The pattern is consistent with a fan-in or collection account and warrants senior review. The alert payment itself is modest, and the model score is only moderate (0.447). The ACH format is a weak, simulator-driven indicator.
+--- closed, not laundering: V-85899750926 (claude-sonnet-5-5, single), truth 0, pattern nan
+recommendation close (confidence 0.25), typology NONE
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'get_pair_history', 'list_transactions', 'list_transactions', 'trace_funds_upstream']
+indicators: First-time sender-receiver pair (new_pair) | ACH payment of about 12.4k USD (format is a weak simulator artefact) | No visible prior activity for either account | No pass-through, fan-in/out, or funding burst visible
+summary: The alert is a single ACH payment of 12,434.58 USD on 2022-09-13 between two corporate accounts that have never transacted before. The model score is 0.459, driven mainly by the new pair, the ACH format and the amount. The evidence pack shows no other activity for either account. Neither account has any payments sent or received in the visible window apart from two Reinvestment-format entries in the profile counts. The sender had no incoming funds in the prior 72 hours, so there is no sign of pass-through, collection from many accounts, rapid onward movement, returned funds, or bursts of similar amounts. The case does not match any typology pattern. The only indicators are a first-time relationship and a moderate amount, which are weak on their own. I recommend closing, with the limitation that history is sparse and the alert may be an artefact of missing data.
+--- wrong decision: V-214748746930 (claude-sonnet-5-5, single), truth 0, pattern nan
+recommendation escalate (confidence 0.6), typology SCATTER-GATHER
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'get_pair_history', 'list_transactions', 'list_transactions', 'trace_funds_upstream']
+indicators: First-ever payment between sender and receiver (new pair, no prior history) | Amount of 9,843.24 USD sits just below the 10,000 threshold | Sender account is young (first seen 2022-09-02) and received about 419,779 USD in two payments from one counterparty on its first day | Sender then made small payments to several counterparties, with a new counterparty in the last 72h | Receiver is a very young corporation account (first seen 2022-09-10) with no incoming history | Sender and receiver both paid the same third account (9888|8147D0710) about 8 minutes apart on 2022-09-10 | The alert payment was sent at 03:35, an unusual hour
+summary: On 2022-09-11 03:35 the sender (a Partnership, account first seen 2022-09-02) paid 9,843.24 USD by ACH to a Corporation account first seen 2022-09-10. The two accounts have no earlier relationship. The sender received about 419.8k USD from a single counterparty on its first day, then made only about 7.7k USD of outgoing payments. It had no incoming funds in the 72h before the alert. The receiver is a newly active account with no incoming payments in the data, and its only outgoing payment went to 9888|8147D0710. The sender paid that same account on 2022-09-10. A shared downstream destination, a first-time pair, a just-under-10k amount and two very young accounts are consistent with a scatter-gather or layering pattern. Legitimate explanations cannot be ruled out from this data, for example business payments from a newly set-up partnership. The pattern is not clear-cut, but it is unexplained, so it is referred for senior review.
+run time: 189 s; estimated spend 1.50 USD

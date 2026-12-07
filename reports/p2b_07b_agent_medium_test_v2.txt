@@ -1,0 +1,37 @@
+
+=== 1. Cases, models, modes, budget =======================================
+split test: 60 cases; models ['claude-sonnet-5-5']; modes ['single', 'agent']; 4 threads; budget 25 USD (estimate at list prices)
+tag v2: prompt v2, model score shown True, lookahead 0 h
+
+=== 2. Runs ===============================================================
+claude-sonnet-5-5 / single: 60 runs in 228 s, status {'ok': 60}; spent so far 1.66 USD -> test_claude-sonnet-5-5_single_v2.jsonl
+claude-sonnet-5-5 / agent: 60 runs in 299 s, status {'ok': 60}; spent so far 4.19 USD -> test_claude-sonnet-5-5_agent_v2.jsonl
+
+=== 3. Evaluation against the truth =======================================
+decision quality (escalate vs truth; real mix = 59 % laundering among alerts):
+            model               mode  cases  valid_reports  accuracy  acc_ci_low  acc_ci_high  precision  recall    f1  precision_at_real_mix  auc_confidence  typology_hit_on_patterns
+claude-sonnet-5-5             single     60          1.000     0.717       0.592        0.815      0.760   0.633 0.691                  0.821           0.779                     0.200
+claude-sonnet-5-5              agent     60          1.000     0.717       0.592        0.815      0.760   0.633 0.691                  0.821           0.787                     0.233
+LightGBM (step 6) probability >= 0.5     60          1.000     0.833       0.720        0.907      0.833   0.833 0.833                  0.878           0.935                       NaN
+reliability and cost (per case):
+            model   mode  rejected_per_case  invented_citation_cases  tool_calls  llm_calls  input_tokens  output_tokens  cost_usd_per_case  seconds_per_case
+claude-sonnet-5-5 single              0.000                    0.000       7.000      1.000     4,948.217      1,728.967              0.028            14.670
+claude-sonnet-5-5  agent              0.033                    0.000       6.517      3.550    10,313.667      1,921.817              0.042            19.621
+
+=== 4. Example reports ====================================================
+--- escalated, truly laundering: T-137439204168 (claude-sonnet-5-5, single), truth 1, pattern SCATTER-GATHER
+recommendation escalate (confidence 0.55), typology OTHER
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'get_pair_history', 'list_transactions', 'list_transactions', 'trace_funds_upstream']
+indicators: Sender account first seen 2022-09-13, about 1.5 days before the alert, so it is genuinely young | Alert payment of 16,754.18 USD is about 12 times the sender's only other visible outflow (1,409.23 USD) | No visible incoming funding for the 16.7k in the prior 72h, so the source of funds is unexplained | On 2022-09-13 04:44 the sender converted 9,438.44 Yuan to 1,409.23 USD in a self-payment and paid exactly 1,409.23 USD onward to 254080|81AB6B1C0 in the same minute (pass-through pattern) | First-time pair with no prior relationship between sender and receiver | Receiver has only small, low-value activity (253.88 in, 2,311.33 out), so the 16.7k is out of character for it
+summary: Sender 237006|81B8BB680 (sole proprietorship) first appears on 2022-09-13 04:44. Its only visible activity before the alert is a self-payment of 1,409.23 USD (converted from Yuan) and an identical 1,409.23 USD payment to 254080|81AB6B1C0 in the same minute. On 2022-09-14 19:08 it sent 16,754.18 USD by ACH to 11304|801D4C6B0, a first-time counterparty. The sender shows no incoming funds in the prior 72h that could explain this amount. The receiver is an account first seen 2022-09-02 with only a few small payments. Indicators: a young sender, an amount out of proportion to its history, an unexplained source of funds, and an earlier same-minute pass-through of an identical amount. No return flow or fan-in/fan-out structure is visible. The evidence is thin and the typology is unclear, so the case is escalated for senior review at modest confidence.
+--- closed, not laundering: T-94489634725 (claude-sonnet-5-5, single), truth 0, pattern nan
+recommendation close (confidence 0.35), typology NONE
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'get_pair_history', 'list_transactions', 'list_transactions', 'trace_funds_upstream']
+indicators: First-time pair with a large ACH amount (about 17.4k USD), which is a model reason only | Large ACH payments (13.1k on 2022-09-14, 17.4k on 2022-09-15) are far above the sender's usual 0.9k-1.0k payments | No incoming funds to the sender in the 72h before the alert | No fan-in, fan-out, return flow or young-account funding seen
+summary: The sender is a Partnership first seen on 2022-09-01, so its history is unknown. Its normal activity is a fixed pair of small payments (896.12 and 1,048.78 USD) to one counterparty, repeated every few days. On 2022-09-14 and 2022-09-15 it made two large ACH payments (13.1k and 17.4k USD) to two different new counterparties. The receiver of the alerted payment has no visible activity at all. I found no pass-through of received money, because the sender received almost nothing: one 2.9k USD inflow on 2022-09-01 and none in the last 72h. I found no collection from many or young accounts, no burst of similar amounts to many accounts, and no money returning to the sender. The same-time Yen-to-USD self-conversion followed by an onward payment looks like a currency-exchange artefact. The large amounts are unexplained by visible funding, but that is not enough on its own to escalate. Closing with moderate uncertainty.
+--- wrong decision: T-197569236974 (claude-sonnet-5-5, single), truth 0, pattern nan
+recommendation escalate (confidence 0.6), typology SCATTER-GATHER
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'get_pair_history', 'list_transactions', 'list_transactions', 'trace_funds_upstream']
+indicators: Both sender and receiver paid the same account (7410|8049F3C00) by ACH on 2022-09-12, 22 minutes apart, with adjacent tx_ids | Receiver account first appears on 2022-09-12 10:56, clearly after data start, so it is young; it has no inbound history | Alert amount of about 13.3k USD is far larger than anything the sender has received (about 269 USD total) or sent (3.5k) | Sender had no incoming funding in the previous 72 hours, so the source of the funds is unexplained | First-time pair with no prior relationship | Both accounts show low-activity profiles that suddenly move large ACH amounts
+summary: On 2022-09-14 03:34, corporation account 2464|8049F04C0 sent 13,327.84 USD (ACH) to 17690|8049F1E00, a sole proprietorship, in a first-time pair. The receiver first appears on 2022-09-12, so it is young, and it has no recorded inbound payments apart from a reinvestment entry. On 2022-09-12 both the sender (10:34, 3.5k) and the receiver (10:56, 4.5k) each paid the same third account, 7410|8049F3C00, by ACH. A common downstream collector fed by both accounts is consistent with a scatter-gather or layering structure. The sender's own inflows total only about 269 USD, with nothing in the previous 72 hours, so the funds for a 13k payment are unexplained. Evidence is circumstantial: I saw no pass-through from the alert payment itself and no return flow. I recommend escalation for a senior review of 7410|8049F3C00 and of the receiver's onward flows after the alert time.
+run time: 537 s; estimated spend 4.19 USD
