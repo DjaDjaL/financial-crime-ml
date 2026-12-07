@@ -18,3 +18,7 @@ lightgbm:
   early_stopping_rounds: 100
   n_jobs: 8                  # same budget as Spark: the laptop stays responsive
   verbose: -1
+final:                       # step 6 (scripts/p2b_06_final_model.py)
+  seeds: [42, 7, 13, 21, 99] # 5 trainings per split: sampling of negatives + LightGBM bagging change with the seed
+  final_seed: 42             # the model kept for calibration, SHAP and the agent (our split)
+  top_reasons: 5             # per-alert explanation: the 5 features that pushed the score up the most
