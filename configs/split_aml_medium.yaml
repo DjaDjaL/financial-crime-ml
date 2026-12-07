@@ -1,0 +1,14 @@
+# Project 2B temporal split on HI-Medium, frozen in step 2 BEFORE any model, by calendar day (decision 29).
+# day 0 = 2022-09-01 (Thursday). Ranges are inclusive.
+# - burn_in (days 0-1): HISTORY ONLY. Past-only windows need a past: on the first days every pair of accounts is
+#   "new", so novelty counts are inflated (cold start; it broke the rule thresholds on HI-Small). These rows feed the
+#   windows of later rows but are never training rows and never used to learn thresholds. Day 0 also holds all the
+#   Reinvestment transactions and the simulator start-up (step-1 Medium report, section 3).
+# - days 16-27: the end-of-simulation tail (58 % laundering, 6,987 rows): no block, excluded from everything.
+# - no buffer days: attempts last up to 6 days (12.7 for gather-scatter), a buffer that separates them would remove
+#   most of the 16 days. Spill-over is measured instead (step-2 report, section 2) and results are split by segment.
+# Shares of the 31.9 M main-period rows: burn-in 23 %, train 40 %, valid 15 %, test 22 %.
+burn_in: [0, 1]   # Thu 1 - Fri 2 Sep 2022
+train: [2, 9]     # Sat 3 - Sat 10 Sep (one full week + one day: both weekends' patterns are seen)
+valid: [10, 12]   # Sun 11 - Tue 13 Sep
+test: [13, 15]    # Wed 14 - Fri 16 Sep (includes a Friday peak, like train)

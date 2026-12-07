@@ -1,6 +1,6 @@
 # Local Spark session used by project 2B (src/fincrime/common/spark.py explains every setting).
-master: "local[*]"            # all cores of this computer; on a cluster this would be e.g. "yarn"
-driver_memory: "10g"          # 16 GB laptop: leave ~6 GB to Windows and Python
+master: "local[8]"            # 8 of the 22 threads: the PC stays responsive (local[*] froze it, step-1 doc, part I)
+driver_memory: "6g"           # 16 GB laptop: heap x ~1.2 (JVM overhead) + ~5 GB Windows/apps + margin <= 16 GB
 shuffle_partitions: 64        # default 200 is sized for clusters; ~2-4 x the number of cores is enough locally
 local_dir: data/spark_tmp     # Spark's temporary files (spills, shuffles); inside data/, never versioned
 timezone: UTC                 # one fixed time zone: timestamps never shift with the computer's settings

@@ -1,0 +1,101 @@
+
+=== 0. Spark session ======================================================
+Spark 4.3.0 | master local[8] | driver memory 6g (capped for this computer by common/spark.size_for_machine)
+
+=== 1. Main period and transaction id =====================================
+tail (days > 15) set aside: 6,987 rows, 4,084 laundering
+main period (days 0-15): 31,891,251 rows written to aml_step2_base.parquet with tx_id and block
+
+=== 2. The frozen split (configs/split_aml_medium.yaml) ===================
+         first_day  last_day      rows  laundering  in_documented_attempt  share_rows_%  rate_%  attempt_started_before_block_%
+block                                                                                                                          
+burn_in          0         1   7487243        2387                    712       23.4774  0.0319                          0.0000
+train            2         9  12831757       15407                   9454       40.2360  0.1201                         18.9338
+valid           10        12   4689009        6420                   4243       14.7031  0.1369                         61.2067
+test            13        15   6883242        6932                   4250       21.5835  0.1007                         67.4118
+IBM-like 60 / 20 / 20 by transaction count (main period): 60 % reached on day 8, 80 % on day 13 (our blocks: train ends day 9, valid day 12)
+
+=== 3. Rule features (Spark windows, past only) ===========================
+features for 31,891,251 transactions in 1,223 s (history: all main-period rows, burn-in included) -> aml_rules.parquet
+feature quantiles on train [0.5, 0.9, 0.99, 0.999]:
+   out_new_receivers: [0.0, 3.0, 8521.0, 57665.0]
+      in_new_senders: [0.0, 2.0, 8.0, 47.0]
+        out_new_base: [2.0, 12.0, 57665.0, 57665.0]
+        received_usd: [1272.7, 140609.9, 6903747.6, 106443663.1]
+        struct_count: [0.0, 6.0, 1932.0, 2331.0]
+    reciprocal_count: [0.0, 0.0, 0.0, 1.0]
+
+=== 4. Fan thresholds learned on train (no label) =========================
+v1 (quantile 0.999 over transactions, HI-Small rule): fan_out 57665, fan_in 47
+2a (quantile 0.99 over accounts of their max): fan_out 9, fan_in 8
+2b: count >= 3 x (usual count for the window + 1), usual count measured over the previous 168 h; combined = 2a AND 2b; variant used in the score: combined
+senders with the largest fan-out count on train (the hubs that set the v1 threshold): 70|100428660 (464,121 tx, max 57665 new receivers); 70|1004286A8 (292,797 tx, max 36215 new receivers); 70|1004286F0 (89,754 tx, max 11233 new receivers); 70|1004289C0 (57,271 tx, max 7034 new receivers); 70|100428858 (44,078 tx, max 5432 new receivers)
+
+=== 5. What each rule catches (TRAIN only) and which rules enter the score 
+                   fires_%  laundering_rate_when_fired_%    lift  recall_%
+flag                                                                      
+fan_out_v1          0.2252                        0.1384  1.1527    0.2596
+fan_out_2a          3.4642                        0.1962  1.6338    5.6598
+fan_out_2b          5.2446                        0.2284  1.9022    9.9760
+fan_out_combined    1.4635                        0.2391  1.9913    2.9143
+fan_in_v1           0.1029                        0.1288  1.0724    0.1103
+fan_in_2a           1.0383                        0.6335  5.2759    5.4780
+fan_in_2b           4.1657                        0.4784  3.9841   16.5964
+fan_in_combined     1.0252                        0.5481  4.5646    4.6797
+rule_fan_out        1.4635                        0.2391  1.9913    2.9143
+rule_fan_in         1.0252                        0.5481  4.5646    4.6797
+rule_pass_through   1.3026                        0.5223  4.3500    5.6663
+rule_structuring    0.6373                        0.0367  0.3055    0.1947
+rule_reciprocal     0.1229                        6.8624 57.1539    7.0228
+train base rate: 0.120 % (15,407 laundering / 12,831,757 rows)
+        fan_out: lift 1.99, added recall n/a -> dropped: lift
+         fan_in: lift 4.56, added recall 4.466 % -> KEPT
+   pass_through: lift 4.35, added recall 5.225 % -> KEPT
+    structuring: lift 0.31, added recall n/a -> dropped: lift
+     reciprocal: lift 57.15, added recall 6.588 % -> KEPT
+rules in the score: ['fan_in', 'pass_through', 'reciprocal']
+laundering rate (%) by number of kept rules fired (train):
+             rows   rate
+n_rules                 
+0        12519346 0.1024
+1          310362 0.8081
+2            2045 4.1076
+3               4 0.0000
+
+=== 6. Rule score on validation and test ==================================
+validation + test rows scored and written to aml_scored_eval.parquet; metrics in pandas below
+valid: n=4689009.0000, base_rate=0.0014, pr_auc=0.0114, roc_auc=0.7756, recall@1%=0.1615, precision@1%=0.0221, max_recall@1%=1.0000, recall@0.1%=0.0126, precision@0.1%=0.0173, recall@0.5%=0.1336, precision@0.5%=0.0366
+test: n=6883242.0000, base_rate=0.0010, pr_auc=0.0079, roc_auc=0.7453, recall@1%=0.1575, precision@1%=0.0159, max_recall@1%=1.0000, recall@0.1%=0.0128, precision@0.1%=0.0129, recall@0.5%=0.1261, precision@0.5%=0.0254
+F1 (laundering class): alert rate chosen on validation = 0.20% (valid F1 0.0752); test F1 at that rate = 0.0501
+IBM paper, HI-Medium (their split): GIN 42.3 %, PNA 59.7 %, GFP + LightGBM 59.5 %, GFP + XGBoost 65.7 %
+test PR-AUC 0.0079, 95 % interval by sender entity [0.0067, 0.0096] (100 resamples)
+
+=== 7. Test results by segment and by laundering pattern ==================
+test recall by attempt:
+                             laundering  recall@0.50%  recall@0.20%
+attempt                                                            
+attempt started before test        2865        0.1839        0.1127
+attempt started in test            1385        0.1762        0.1141
+no documented attempt              2682        0.0384        0.0142
+test recall by sender_seen_before:
+                    laundering  recall@0.50%  recall@0.20%
+sender_seen_before                                        
+0                          196        0.1276        0.0510
+1                         6736        0.1260        0.0756
+test recall by pattern:
+                         laundering  recall@0.50%  recall@0.20%
+pattern                                                        
+<no documented pattern>        2682        0.0384        0.0142
+GATHER-SCATTER                  872        0.1227        0.0803
+STACK                           752        0.1330        0.0851
+SCATTER-GATHER                  710        0.2690        0.1662
+FAN-IN                          495        0.1111        0.0667
+CYCLE                           397        0.3627        0.2343
+RANDOM                          344        0.3285        0.1744
+FAN-OUT                         342        0.0819        0.0673
+BIPARTITE                       338        0.0976        0.0592
+share of test laundering where each rule fires: fan_out 1.572 %, fan_in 5.626 %, pass_through 5.035 %, structuring 0.274 %, reciprocal 8.266 %
+
+=== 8. Output =============================================================
+first test day: 13; thresholds: {'v1_fan_out': 57665.0, 'v1_fan_in': 47.0, 'a_fan_out': 9.0, 'a_fan_in': 8.0}; kept rules: ['fan_in', 'pass_through', 'reciprocal']
+run time: 1,914 s

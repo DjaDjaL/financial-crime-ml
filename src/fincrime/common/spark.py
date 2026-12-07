@@ -13,7 +13,8 @@ splitting each table into PARTITIONS processed in parallel by several cores (her
 
 Why every setting below (values in configs/spark.yaml)
 -----------------------------------------------------
-- master "local[*]": one machine, all cores.
+- master "local[8]": one machine, 8 task slots (local[*] = all cores froze a 16 GB laptop; `size_for_machine`
+  caps memory and cores for the computer it runs on).
 - spark.driver.memory: in local mode the "driver" JVM does all the work, so this is Spark's memory budget.
 - spark.sql.shuffle.partitions: 64 instead of the default 200 (sized for clusters; too many tiny tasks locally).
 - spark.local.dir: where Spark spills to disk when memory is short; inside data/ (git-ignored).
@@ -36,6 +37,7 @@ project uses pandas 3. Spark writes parquet; pandas reads parquet. Small results
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 from pathlib import Path
@@ -83,12 +85,65 @@ def spark_settings(cfg: dict[str, Any] | None = None) -> dict[str, str]:
     }
 
 
+def machine_resources() -> tuple[float | None, int]:
+    """(total RAM in GB, number of logical CPUs) of this computer; RAM is None if it cannot be read.
+
+    No extra dependency: Windows asks the kernel through ctypes (GlobalMemoryStatusEx), Linux / macOS use sysconf.
+    """
+    cpus = os.cpu_count() or 2
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class MemoryStatus(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]  # fmt: skip
+
+            stat = MemoryStatus()
+            stat.dwLength = ctypes.sizeof(MemoryStatus)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat))  # type: ignore[attr-defined]
+            return stat.ullTotalPhys / 2**30, cpus
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30, cpus
+    except (AttributeError, OSError, ValueError):
+        return None, cpus
+
+
+def size_for_machine(cfg: dict[str, Any], total_gb: float | None, cpus: int) -> dict[str, Any]:
+    """Cap the configured memory and cores so that Spark cannot freeze this computer (step-1 document, part I7).
+
+    1. heap <= 40 % of the RAM: the JVM uses ~20 % more than its heap, and Windows + VS Code + a browser ~5 GB.
+    2. unified memory = (heap - 300 MB) x 0.6 (Spark's spark.memory.fraction); cores <= unified / 0.4 GB so that each
+       running task keeps about 400 MB; and at least 2 threads stay free for the system.
+    `local[*]` is resolved to a number first. The configured values are kept when they are already below the caps.
+    """
+    out = dict(cfg)
+    raw = str(cfg["driver_memory"]).strip().lower()
+    mem_gb = float(raw[:-1]) / 1024 if raw.endswith("m") else float(raw.rstrip("g"))
+    if total_gb:
+        mem_gb = min(mem_gb, max(1.0, math.floor(0.4 * total_gb)))
+    out["driver_memory"] = f"{max(1, int(mem_gb))}g"
+    master = str(cfg["master"])
+    m = master.strip()
+    wanted = cpus if m == "local[*]" else 1 if m == "local" else int(m[6:-1])
+    unified_gb = (mem_gb * 1024 - 300) * 0.6 / 1024
+    cores = max(1, min(wanted, cpus - 2, math.floor(unified_gb / 0.4)))
+    out["master"] = f"local[{cores}]"
+    return out
+
+
 def get_spark(app_name: str = "financial-crime-ml") -> SparkSession:
-    """Create (or reuse) the local Spark session. The Spark UI is at http://localhost:4040 while it runs."""
+    """Create (or reuse) the local Spark session. The Spark UI is at http://localhost:4040 while it runs.
+
+    Memory and cores come from configs/spark.yaml, capped for this computer by `size_for_machine`.
+    """
     from pyspark.sql import SparkSession
 
     prepare_environment()
-    cfg = load_yaml("configs/spark.yaml")
+    total_gb, cpus = machine_resources()
+    cfg = size_for_machine(load_yaml("configs/spark.yaml"), total_gb, cpus)
     repo_path(cfg["local_dir"]).mkdir(parents=True, exist_ok=True)
     builder = SparkSession.builder.appName(app_name).master(str(cfg["master"]))
     for key, value in spark_settings(cfg).items():
