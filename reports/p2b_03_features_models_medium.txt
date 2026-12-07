@@ -1,0 +1,94 @@
+
+=== 0. Spark session ======================================================
+Spark 4.3.0 | master local[8] | driver memory 6g
+
+=== 1. Behaviour, flow and pair features (Spark windows, past only) =======
+20 features for 31,891,251 transactions in 1,974 s -> aml_behaviour.parquet
+
+=== 2. One feature table (train / valid / test; burn-in is history only) ==
+rule thresholds re-learned on train (identical to step 2): {'v1_fan_out': 57665.0, 'v1_fan_in': 47.0, 'a_fan_out': 9.0, 'a_fan_in': 8.0}
+feature table: 47 model columns + evaluation columns -> aml_features.parquet
+medians on train, legitimate (0) vs laundering (1) (nan = never seen before in the data):
+is_laundering                   0            1
+s_secs_since_last_in  59,820.0000  70,620.0000
+s_recv_usd_24h           230.6600       0.0000
+s_in_new_72h               0.0000       0.0000
+s_age_secs           549,720.0000 539,580.0000
+r_in_cnt_72h               7.0000       4.0000
+pair_cnt_before           10.0000       0.0000
+pass_ratio                 5.7502       2.7924
+log_amount_usd             6.6341       8.6809
+
+=== 3. Samples for pandas =================================================
+train sample: 656,042 rows, 15,407 laundering (2.35%); valid sample (early stopping only): 239,669 rows, 6,420 laundering
+
+=== 4. Models (fitted on the train sample) ================================
+rules_only: logistic regression on 5 columns, 1 s
+linear: logistic regression on 42 columns, 8 s
+rules_only: learned weight per rule (on standardised flags; step 2 gave each rule weight 1): reciprocal +0.22, pass_through +0.18, fan_in +0.17, fan_out +0.10, structuring -0.08
+full: LightGBM on 47 features, best iteration 138, 16 s
+no_artefacts: LightGBM on 43 features, best iteration 193, 18 s
+
+=== 5. Scores on the FULL validation and test blocks ======================
+              valid_pr_auc  valid_recall@0.5%  valid_precision@0.5%  test_pr_auc  test_recall@0.5%  test_precision@0.5%  alert_rate  valid_f1  test_f1
+model                                                                                                                                                 
+rules_only          0.0097             0.1069                0.0293       0.0083            0.1117               0.0225      0.0020    0.0758   0.0603
+linear              0.2183             0.5947                0.1628       0.1899            0.6171               0.1243      0.0020    0.3254   0.2924
+full                0.6407             0.7290                0.1996       0.6036            0.7282               0.1467      0.0010    0.6602   0.5839
+no_artefacts        0.6304             0.7260                0.1988       0.5885            0.7149               0.1440      0.0010    0.6478   0.5744
+step-2 rules (equal weights), test: PR-AUC 0.0079, recall@0.5% 0.1263, F1 0.0497
+test base rate 0.00101 (= PR-AUC of a random score)
+IBM paper, HI-Medium (their split): GIN 42.3 %, PNA 59.7 %, GFP + LightGBM 59.5 %, GFP + XGBoost 65.7 %
+
+=== 6. Best model on validation: full =====================================
+test PR-AUC 0.6036, 95 % interval by sender entity [0.5265, 0.6625] (100 resamples)
+test recall by attempt:
+                             laundering  recall@0.50%  recall@0.10%
+attempt                                                            
+attempt started before test        2865        0.9916        0.9410
+attempt started in test            1385        0.9819        0.8924
+no documented attempt              2682        0.3158        0.0377
+test recall by sender_laundered_in_train:
+                           laundering  recall@0.50%  recall@0.10%
+sender_laundered_in_train                                        
+0                                5151        0.8332        0.6443
+1                                1781        0.4245        0.4009
+test recall by pattern:
+                         laundering  recall@0.50%  recall@0.10%
+pattern                                                        
+<no documented pattern>        2682        0.3158        0.0377
+GATHER-SCATTER                  872        0.9897        0.9507
+STACK                           752        0.9880        0.8710
+SCATTER-GATHER                  710        0.9944        0.9634
+FAN-IN                          495        0.9838        0.9394
+CYCLE                           397        0.9950        0.9496
+RANDOM                          344        0.9797        0.9128
+FAN-OUT                         342        0.9971        0.9561
+BIPARTITE                       338        0.9734        0.8314
+feature importance (share of total gain), top 20:
+                       gain_share
+new_pair                   0.4420
+log_amount_usd             0.1357
+payment_format             0.0942
+r_secs_since_last_in       0.0655
+pair_cnt_before            0.0249
+reciprocal_count           0.0241
+hour                       0.0235
+struct_count               0.0221
+rule_reciprocal            0.0214
+s_out_cnt_168h             0.0191
+pair_cnt_168h              0.0184
+sent_usd                   0.0164
+s_secs_since_last_out      0.0110
+s_out_cnt_24h              0.0090
+in_new_senders             0.0088
+from_entity_type           0.0053
+cross_currency             0.0050
+r_recv_usd_168h            0.0049
+r_secs_since_last_out      0.0048
+s_recv_usd_168h            0.0043
+share of gain from simulator artefacts: 10.3% (payment_format 9.4%, payment_currency 0.3%, receiving_currency 0.1%, cross_currency 0.5%)
+
+=== 7. Output =============================================================
+models saved to C:\Users\dleko\projets_python\financial-crime-ml\data\interim\medium\models\p2b_03_models.joblib (not versioned); best on validation: full
+run time: 3,039 s

@@ -1,0 +1,20 @@
+# Project 2B step 3 on HI-Medium: models and sampling (scripts/p2b_03_features_models_spark.py).
+# Chosen a priori; only early stopping (number of trees) and the alert rate use the validation block.
+seed: 42
+neg_sample_rate: 0.05        # training keeps ALL laundering rows and 5 % of the others (12.8 M rows -> ~0.66 M)
+valid_neg_sample_rate: 0.05  # same sample of validation, used ONLY for LightGBM early stopping
+score_batch_size: 500000     # rows scored at a time (validation + test = 11.6 M rows, never all in memory)
+logistic: {C: 1.0, max_iter: 2000}
+lightgbm:
+  objective: binary
+  learning_rate: 0.05
+  num_leaves: 63
+  min_child_samples: 100     # at least 100 rows per leaf: no leaf built around a handful of rows
+  feature_fraction: 0.8      # each tree sees 80 % of the features
+  bagging_fraction: 0.8      # each tree sees 80 % of the rows (re-drawn every iteration)
+  bagging_freq: 1
+  lambda_l2: 1.0
+  n_estimators: 3000         # upper bound; early stopping decides
+  early_stopping_rounds: 100
+  n_jobs: 8                  # same budget as Spark: the laptop stays responsive
+  verbose: -1
