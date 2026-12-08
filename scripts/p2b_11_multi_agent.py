@@ -54,6 +54,8 @@ def load(path, prices) -> pd.DataFrame:
                      "n_reports": len(reports), "n_reviews": len(reviews), "outcome": rv.get("outcome", "single"),
                      "objections": sum(len(v["objections"]) for v in reviews),
                      "reviewer_escalate": int(reviews[-1]["recommended_decision"] == "escalate") if reviews else np.nan,
+                     "reviewer_first_escalate": int(reviews[0]["recommended_decision"] == "escalate") if reviews else np.nan,  # noqa: E501
+                     "first_verdict": reviews[0]["verdict"] if reviews else None,
                      "reviewer_confidence": reviews[-1]["confidence"] if reviews else np.nan,
                      "first_objections": reviews[0]["objections"] if reviews else [],
                      "usd": cost_usd(r.get("usage", {}), prices), "llm_calls": r.get("llm_calls", 0),
@@ -171,13 +173,20 @@ def main() -> None:
 
             # ------------------------------------------------------------------------------------ 4. policies
             rep.section(f"4. {split} / {model}: decision policies built from the two agents")
-            rev_dec = mc["reviewer_escalate"].fillna(mc["escalate"]).to_numpy().astype(int)
+            # the reviewer's INDEPENDENT decision is the one of its first review, before any revision by the maker
+            rev_dec = mc["reviewer_first_escalate"].fillna(mc["first_escalate"]).to_numpy().astype(int)
+            first_dec = mc["first_escalate"].to_numpy().astype(int)
+            silent = (mc["first_verdict"] == "accept") & (mc["reviewer_first_escalate"] != mc["first_escalate"])
+            rep.log(f"first review: reviewer's own decision differs from the first report on "
+                    f"{int((rev_dec != first_dec).sum())} cases, of which {int(silent.sum())} were nonetheless "
+                    f"ACCEPTED (silent disagreement); accuracy of the reviewer's independent decision "
+                    f"{(rev_dec == y).mean():.3f} vs first report {(first_dec == y).mean():.3f}")  # fmt: skip
             either = np.maximum(mc["escalate"].to_numpy(), rev_dec)
-            disagree = (mc["escalate"].to_numpy() != rev_dec)
+            disagree = (first_dec != rev_dec) | mc["outcome"].eq("disagreement").to_numpy()
             human = np.where(disagree, y, mc["escalate"].to_numpy())
             rows = []
             for name, pred, share in (("maker's final report", mc["escalate"].to_numpy(), 0.0),
-                                      ("reviewer's own decision", rev_dec, 0.0),
+                                      ("reviewer's independent decision (first review)", rev_dec, 0.0),
                                       ("escalate if either agent says so", either, 0.0),
                                       ("disagreement -> human (assumed right)", human, disagree.mean())):  # fmt: skip
                 rows.append({"policy": name, "accuracy": (pred == y).mean(), "recall": pred[y == 1].mean(),

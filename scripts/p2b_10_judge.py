@@ -157,6 +157,9 @@ def main() -> None:
                 fh.flush()
             done[(d["judge"], d["set"], d["alert_id"], d["variant"])] = d
     failed = sum(1 for k in jobs if k in done and done[k]["judgement"] is None)
+    errs = [done[k]["error"] for k in jobs if k in done and done[k]["judgement"] is None and done[k]["error"]]
+    if errs:
+        rep.log(f"first failure: {errs[0][:300]}")
     rep.log(f"spent this run {spent['usd']:.2f} USD; failed judgements {failed}"
             + ("; BUDGET REACHED, some judgements missing" if spent["usd"] >= jc["max_cost_usd"] else ""))
     allc = [done[k] for k in jobs if k in done and done[k]["judgement"] is not None]

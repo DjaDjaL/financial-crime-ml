@@ -66,11 +66,12 @@ confidence of the final report: corr with LightGBM probability 0.47; Brier 0.128
 single agent v2 on the same cases: corr 0.65; Brier 0.155 (anchoring on the score and calibration, before / after)
 
 === 4. dev / claude-sonnet-5-5: decision policies built from the two agents 
-                               policy  accuracy  recall  specificity  real_mix_acc  share_to_human
-                 maker's final report     0.900   0.833        1.000         0.901           0.000
-              reviewer's own decision     0.900   0.833        1.000         0.901           0.000
-     escalate if either agent says so     0.900   0.833        1.000         0.901           0.000
-disagreement -> human (assumed right)     0.900   0.833        1.000         0.901           0.000
+first review: reviewer's own decision differs from the first report on 1 cases, of which 0 were nonetheless ACCEPTED (silent disagreement); accuracy of the reviewer's independent decision 0.900 vs first report 0.850
+                                        policy  accuracy  recall  specificity  real_mix_acc  share_to_human
+                          maker's final report     0.900   0.833        1.000         0.901           0.000
+reviewer's independent decision (first review)     0.900   0.833        1.000         0.901           0.000
+              escalate if either agent says so     0.900   0.833        1.000         0.901           0.000
+         disagreement -> human (assumed right)     0.900   0.833        1.000         0.901           0.050
 the human line is an upper bound (a human is not always right: see the step-8 demo); its value is the share of cases sent: the agents' disagreement as a routing signal
 
 === 5. dev / claude-sonnet-5-5: cost and effort per case ==================
@@ -100,15 +101,16 @@ confidence of the final report: corr with LightGBM probability 0.64; Brier 0.190
 single agent v2 on the same cases: corr 0.63; Brier 0.186 (anchoring on the score and calibration, before / after)
 
 === 4. test2 / claude-sonnet-5-5: decision policies built from the two agents 
-                               policy  accuracy  recall  specificity  real_mix_acc  share_to_human
-                 maker's final report     0.700   0.667        0.733         0.694           0.000
-              reviewer's own decision     0.700   0.667        0.733         0.694           0.000
-     escalate if either agent says so     0.700   0.667        0.733         0.694           0.000
-disagreement -> human (assumed right)     0.700   0.667        0.733         0.694           0.000
+first review: reviewer's own decision differs from the first report on 6 cases, of which 0 were nonetheless ACCEPTED (silent disagreement); accuracy of the reviewer's independent decision 0.700 vs first report 0.633
+                                        policy  accuracy  recall  specificity  real_mix_acc  share_to_human
+                          maker's final report     0.700   0.667        0.733         0.694           0.000
+reviewer's independent decision (first review)     0.700   0.667        0.733         0.694           0.000
+              escalate if either agent says so     0.700   0.667        0.733         0.694           0.000
+         disagreement -> human (assumed right)     0.717   0.700        0.733         0.714           0.100
 the human line is an upper bound (a human is not always right: see the step-8 demo); its value is the share of cases sent: the agents' disagreement as a routing signal
 
 === 5. test2 / claude-sonnet-5-5: cost and effort per case ================
          engine   usd  model_calls  tool_calls  input_tokens  seconds
   maker-checker 0.092        6.800      12.517    25,166.550   31.288
 single agent v2 0.042        3.517       6.467    10,306.850   17.143
-run time: 2 s
+run time: 6 s
