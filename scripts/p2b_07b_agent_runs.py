@@ -7,6 +7,9 @@ Run from the repository root (after 7a). Three ways, from free to full:
 Needs the ANTHROPIC_API_KEY environment variable (except --dry-run). Prompts are tuned on --split dev only.
 Step 7 v2 options: --prompt v2, --no-model-score (hide the model probability and reasons), --lookahead 48 (hours of
 history visible after the alert), --tag (label; default built from the options, e.g. v2_noscore).
+Step 11 option: --engine maker_checker (with --prompt v2 --modes agent): an investigator agent and a reviewer agent
+in a LangGraph graph (src/fincrime/agent/multi_agent.py); tag gets "_mc"; --reviewer-model to use another model for
+the reviewer (the cost estimate then uses the investigator's price for both).
 Step 9 option: --rag (with --prompt v2: the agent gets the search_guidance tool over knowledge/aml; tag gets "_rag";
 needs --extra rag).
 Step 8 options: --engine langgraph (the same agent as a LangGraph graph; tag gets "_lg"), --trace (Langfuse traces
@@ -88,10 +91,11 @@ def main() -> None:
     ap.add_argument("--no-model-score", action="store_true", help="hide the model probability and reasons")
     ap.add_argument("--lookahead", type=float, default=None, help="hours of history visible AFTER the alert")
     ap.add_argument("--tag", default=None, help="experiment label in file names (default: prompt + variants)")
-    ap.add_argument("--engine", default="harness", choices=["harness", "langgraph"],
+    ap.add_argument("--engine", default="harness", choices=["harness", "langgraph", "maker_checker"],
                     help="step 8: our own loop (harness) or the same agent as a LangGraph graph")
     ap.add_argument("--trace", action="store_true", help="step 8: send traces and scores to Langfuse")
     ap.add_argument("--rag", action="store_true", help="step 9: search_guidance tool (prompt v2_rag)")
+    ap.add_argument("--reviewer-model", help="step 11: model of the reviewer agent (default: same as investigator)")
     args = ap.parse_args()
 
     cfg = load_yaml("configs/agent.yaml")
@@ -100,7 +104,8 @@ def main() -> None:
     if args.no_model_score:
         acfg["show_model_score"] = False
     tag = args.tag or args.prompt + ("_noscore" if args.no_model_score else "") + (
-        f"_look{lookahead:g}" if lookahead else "") + ("_lg" if args.engine == "langgraph" else "")  # fmt: skip
+        f"_look{lookahead:g}" if lookahead else "") + ("_lg" if args.engine == "langgraph" else "") + (
+        "_mc" if args.engine == "maker_checker" else "")  # fmt: skip
     if args.rag:  # step 9: prompt v2 + one paragraph about the guidance tool; agent mode only
         if args.prompt != "v2":
             raise SystemExit("--rag is defined on top of prompt v2: add --prompt v2")
@@ -142,7 +147,14 @@ def main() -> None:
         retriever = Retriever(load_chunks(repo_path(rc["folder"])), rc["embed_model"], rc["rerank_model"],
                               rc["candidates"], rc["device"])  # fmt: skip
     tracer = make_tracer(args.trace and not args.dry_run)
-    if args.engine == "langgraph":
+    if args.engine == "maker_checker":  # step 11: investigator + reviewer agents (agent mode, prompt v2)
+        if args.prompt != "v2" or any(m != "agent" for m in args.modes):
+            raise SystemExit("--engine maker_checker needs --prompt v2 and --modes agent")
+        from fincrime.agent.multi_agent import run_case_maker_checker as engine
+
+        if args.reviewer_model:
+            acfg["reviewer_model"] = args.reviewer_model
+    elif args.engine == "langgraph":
         from fincrime.agent.graph_agent import run_case_graph as engine
     else:
         engine = run_case

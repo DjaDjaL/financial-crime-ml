@@ -28,6 +28,10 @@ agent:
   list_limit: 25                   # max rows returned by a listing tool (hub accounts have thousands)
   workers: 4                       # cases investigated in parallel (threads); lower it if the API rate-limits
   max_retries: 6                   # SDK retries on rate limit / overload, with backoff
+  # step 11, maker-checker (--engine maker_checker): a reviewer agent checks each report
+  max_review_rounds: 2             # challenges sent back to the investigator before the case is a "disagreement"
+  reviewer_max_steps: 6            # data-tool rounds of the reviewer per review
+  revision_max_steps: 4            # data-tool rounds the investigator gets to answer a challenge
 
 budget:
   # list prices per million tokens (platform.claude.com/docs/en/models/overview, December 2026); Haiku 5.5 is
@@ -35,6 +39,7 @@ budget:
   prices_usd_per_mtok:
     claude-sonnet-5-5: {input: 2.0, output: 10.0}
     claude-haiku-5-5: {input: 1.0, output: 5.0}
+    claude-opus-5-5: {input: 4.0, output: 20.0}     # step-10 judge (list price, Sept 2026)
   max_cost_usd: 25                 # the run stops starting new cases once the estimated spend reaches this
                                    # (full step-7 run: 60 cases x 2 models x 2 modes; set a spend limit in the
                                    # Claude Console as well)
@@ -48,3 +53,19 @@ rag:  # step 9: the guidance search tool (src/fincrime/agent/rag.py)
   level: rerank                              # level used by the agent tool (bm25 | dense | hybrid | rerank)
   top_k: 3                                   # passages returned per search
   device: cpu                                # small models; keeps the GPU free
+
+judge:  # step 10: LLM judge of the reports (src/fincrime/agent/judge.py, scripts/p2b_10_judge.py)
+  # Opus = stronger than every author (the reference judge); Sonnet and Haiku = is a cheaper judge good enough?
+  # Sonnet judging Sonnet's reports and Haiku judging Haiku's give the self-preference check
+  models: [claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5]
+  report_sets:                                    # runs files judged (the first one also gives the perturbed reports)
+    - test2_claude-sonnet-5-5_agent_v2
+    - test_claude-haiku-5-5_agent
+  max_evidence_chars: 40000                       # evidence shown to the judge (~10k tokens), truncated beyond
+  max_tokens: 4000
+  perturb_n: 15                                   # reports damaged x 5 perturbations, per judge
+  repeat_n: 15                                    # reports judged twice, per judge
+  human_n: 30                                     # reports in your blind rating sheet
+  seed: 7
+  workers: 4
+  max_cost_usd: 20

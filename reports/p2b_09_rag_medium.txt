@@ -1,0 +1,44 @@
+
+=== 1. Knowledge base =====================================================
+              chunks  words  median_words
+doc                                      
+data_caveats       7    311          38.0
+procedure_l1       8    462          59.5
+red_flags          8    419          53.0
+typologies        10    700          74.5
+33 chunks in total
+
+=== 2. Retrieval quality (30 questions, other words than the guidance) ====
+ level  recall@1  recall@3  recall@5   mrr  ms_per_query
+  bm25     0.533     0.800     0.833 0.671         0.000
+ dense     0.467     0.800     0.833 0.628        29.886
+hybrid     0.633     0.833     0.867 0.745        29.718
+rerank     0.700     0.800     0.867 0.782       557.968
+best level: hybrid; questions it still misses in the top 3: 5
+  rank 4: An account got money from a dozen payers in three days and then paid many new accounts. Which pattern is that? | gold ['typologies#gather-scatter'] | top1 red_flags#funds-collected-from-many-or-young-accounts
+  rank 11: The beneficiary forwarded the same sum the next day, leaving almost nothing on the account. | gold ['red_flags#rapid-movement-of-funds-pass-through'] | top1 red_flags#activity-inconsistent-with-the-account-history
+  rank 10: What makes an alert look less suspicious? | gold ['red_flags#indicators-that-weaken-suspicion', 'procedure_l1#closure-criteria'] | top1 data_caveats#alerts-already-filtered-by-a-strong-model
+  rank 7: When should a case be handed to a senior investigator? | gold ['procedure_l1#escalation-criteria'] | top1 procedure_l1#purpose-and-outcome-of-a-level-1-review
+  rank 9: What do I have to write down when I dismiss an alert? | gold ['procedure_l1#closure-criteria'] | top1 procedure_l1#purpose-and-outcome-of-a-level-1-review
+questions found in the top 3 by rerank but not by bm25: 2; the reverse: 2
+
+=== 3. Two example searches ===============================================
+query: Should I phone the client to ask about this transfer?
+  bm25  : data_caveats#payment-format-ach | data_caveats#hub-accounts | procedure_l1#tipping-off
+  dense : data_caveats#no-customer-information | procedure_l1#review-steps | typologies#scatter-gather
+  hybrid: procedure_l1#tipping-off | typologies#scatter-gather | data_caveats#no-customer-information
+  rerank: procedure_l1#tipping-off | typologies#scatter-gather | data_caveats#currency-exchange
+query: The beneficiary forwarded the same sum the next day, leaving almost nothing on the account.
+  bm25  : typologies#scatter-gather | typologies#random | red_flags#indicators-that-weaken-suspicion
+  dense : red_flags#activity-inconsistent-with-the-account-history | red_flags#new-relationships-carrying-large-amounts | red_flags#money-returning-to-the-sender
+  hybrid: red_flags#activity-inconsistent-with-the-account-history | typologies#scatter-gather | typologies#fan-out
+  rerank: typologies#scatter-gather | red_flags#new-relationships-carrying-large-amounts | red_flags#money-returning-to-the-sender
+
+=== 4. How the agent used the tool (runs tagged v2_rag) ===================
+dev_claude-sonnet-5-5_agent_v2_rag.jsonl: 20 investigations, 9 used the guidance (45%), 0.45 searches per investigation
+  most retrieved passages: red_flags#new-relationships-carrying-large-amounts (7), typologies#fan-out (5), red_flags#money-returning-to-the-sender (3), red_flags#rapid-movement-of-funds-pass-through (2), typologies#cycle (2), typologies#fan-in (2)
+  example queries: large first-time payment with no pass-through, sender holding large balance | large first-time payment from account with no inflows to small receiver; source account unknown history | reciprocal payments between two accounts back and forth | high-volume hub account with many similar payments, legitimate business vs laundering | new pair large ACH payment, few counterparties, when to close
+test2_claude-sonnet-5-5_agent_v2_rag.jsonl: 60 investigations, 23 used the guidance (38%), 0.38 searches per investigation
+  most retrieved passages: red_flags#new-relationships-carrying-large-amounts (18), typologies#fan-out (9), red_flags#activity-inconsistent-with-the-account-history (8), red_flags#rapid-movement-of-funds-pass-through (5), procedure_l1#closure-criteria (4), red_flags#money-returning-to-the-sender (4)
+  example queries: sender with no prior history, receiver redistributes funds in fixed recurring amounts | sender with no incoming funds, young account, scatter-gather versus ordinary | reciprocal payments returning to sender, repeated identical amounts | new pair large first-time payment without pass-through, when to close | large first-time payment from account with no inflows to a receiving account; closure criteria
+run time: 54 s

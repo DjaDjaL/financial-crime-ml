@@ -51,6 +51,7 @@ class RunResult:
     error: str | None = None
     messages: list[dict[str, Any]] = field(default_factory=list)  # full trajectory (SFT data later)
     guidance: list[str] = field(default_factory=list)  # step 9: ids of the guidance passages retrieved
+    review: dict[str, Any] | None = None  # step 11: maker-checker log (reviews, successive reports, reviewer cost)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

@@ -1,0 +1,110 @@
+
+=== 1. Inputs =============================================================
+test2_claude-sonnet-5-5_agent_v2: 60 valid reports
+test_claude-haiku-5-5_agent: 60 valid reports
+judges ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']; 120 reports; 15 repeats and 15 reports x 5 perturbations per judge -> 630 judgements; budget 20 USD
+the judge sees the alert, the investigator's tool calls and outputs, and the report; never the truth
+
+=== 2. Judging ============================================================
+513 judgements in the cache, 117 to make
+spent this run 0.00 USD; failed judgements 117
+                   judgements  usd_per_judgement  input_tokens  seconds
+judge                                                                  
+claude-haiku-5-5          135             0.0215    6,735.4000  16.3950
+claude-opus-5-5           194             0.0654    6,439.9381  21.3134
+claude-sonnet-5-5         184             0.0323    6,450.1848  15.3647
+
+=== 3. Scores per judge and report set (1 to 5; accept = share accepted) ==
+                                                    grounding  completeness  consistency  caveats  compliance  clarity  overall  accept
+judge             set                                                                                                                  
+claude-haiku-5-5  test2_claude-sonnet-5-5_agent_v2      3.683         3.333        3.833    3.650       4.967    4.000    3.383   0.917
+                  test_claude-haiku-5-5_agent           3.533         3.717        4.317    3.850       4.817    3.883    3.550   0.967
+claude-opus-5-5   test2_claude-sonnet-5-5_agent_v2      3.800         3.483        3.883    3.467       4.983    4.167    3.617   0.883
+                  test_claude-haiku-5-5_agent           2.833         3.150        3.000    2.933       4.933    3.883    2.633   0.467
+claude-sonnet-5-5 test2_claude-sonnet-5-5_agent_v2      3.650         3.150        3.717    3.250       4.933    4.000    3.283   0.833
+                  test_claude-haiku-5-5_agent           3.083         3.417        3.633    3.400       4.817    3.867    3.100   0.800
+most frequent issue words are in the cache; three issues of the lowest-scored reports:
+  claude-haiku-5-5 on test_claude-haiku-5-5_agent T-94490250977 (overall 2): Indicator 3 says USD 15,493.05 was 'sent twice on 2022-09-04'. The evidence shows one sent payment (240518214328, 07:33) and one received payment (231928623387, 19:08), not two sends. | Evidence item 240518214328 describes the reverse payment 231928623387 as occurring 'minutes earlier'. The timestam
+  claude-opus-5-5 on test2_claude-sonnet-5-5_agent_v2 T-171799138974 (overall 2): Summary states the receiver's ~17k USD inflow 'came from a single payer across 30 payments'; the profile shows 3 distinct payers since data start (single payer only in the 7-day window, 14 payments). | Calls the 147.24 USD payment 'similar in size' to the 1,978.89 USD alerted payment, which is inacc
+  claude-opus-5-5 on test2_claude-sonnet-5-5_agent_v2 T-25770949771 (overall 2): The receiver's outflows are glossed over as 'two early-September payments'. One of them is a 1,076,062.00 USD cheque (tx 8590141435, 2022-09-01) to 13600|8017572E0, about 42 times the receiver's total visible inflows (25,517.19 USD). This large unfunded outflow is never mentioned. | The receiver sen
+
+=== 4. Agreement between judges (same reports) ============================
+claude-opus-5-5 vs claude-sonnet-5-5, 120 reports
+       score  weighted_kappa  spearman  mean_claude-opus-5-5  mean_claude-sonnet-5-5
+   grounding           0.726     0.743                 3.317                   3.367
+completeness           0.278     0.262                 3.317                   3.283
+ consistency           0.396     0.471                 3.442                   3.675
+     caveats           0.332     0.325                 3.200                   3.325
+  compliance           0.040     0.047                 4.958                   4.875
+     clarity           0.252     0.282                 4.025                   3.933
+     overall           0.427     0.467                 3.125                   3.192
+accept: same answer on 75.8% of reports; kappa 0.379
+claude-opus-5-5 vs claude-haiku-5-5, 120 reports
+       score  weighted_kappa  spearman  mean_claude-opus-5-5  mean_claude-haiku-5-5
+   grounding           0.434     0.502                 3.317                  3.608
+completeness           0.198     0.191                 3.317                  3.525
+ consistency          -0.020    -0.036                 3.442                  4.075
+     caveats           0.127     0.204                 3.200                  3.750
+  compliance          -0.064    -0.073                 4.958                  4.892
+     clarity           0.209     0.219                 4.025                  3.942
+     overall           0.128     0.144                 3.125                  3.467
+accept: same answer on 71.7% of reports; kappa 0.180
+claude-sonnet-5-5 vs claude-haiku-5-5, 120 reports
+       score  weighted_kappa  spearman  mean_claude-sonnet-5-5  mean_claude-haiku-5-5
+   grounding           0.461     0.467                   3.367                  3.608
+completeness           0.376     0.377                   3.283                  3.525
+ consistency           0.237     0.253                   3.675                  4.075
+     caveats           0.309     0.414                   3.325                  3.750
+  compliance           0.111     0.111                   4.875                  4.892
+     clarity           0.551     0.578                   3.933                  3.942
+     overall           0.350     0.379                   3.192                  3.467
+accept: same answer on 87.5% of reports; kappa 0.433
+
+=== 5. Repeatability: the same report judged twice by the same judge ======
+claude-haiku-5-5: 15 pairs; overall identical 93%, within 1 point 100%; accept identical 100%; mean absolute change over the 6 criteria 0.30
+claude-opus-5-5: 15 pairs; overall identical 73%, within 1 point 100%; accept identical 80%; mean absolute change over the 6 criteria 0.22
+claude-sonnet-5-5: 15 pairs; overall identical 80%, within 1 point 100%; accept identical 100%; mean absolute change over the 6 criteria 0.14
+
+=== 6. Does the judge track what it cannot see? ===========================
+claude-haiku-5-5: Spearman(grounding, untraced numbers) -0.073 (expected negative); AUC of overall for a CORRECT decision 0.470; accept rate when the decision is right 96%, wrong 91%
+claude-opus-5-5: Spearman(grounding, untraced numbers) -0.298 (expected negative); AUC of overall for a CORRECT decision 0.630; accept rate when the decision is right 77%, wrong 52%
+claude-sonnet-5-5: Spearman(grounding, untraced numbers) -0.136 (expected negative); AUC of overall for a CORRECT decision 0.563; accept rate when the decision is right 88%, wrong 72%
+(the judge does not know the truth: an AUC near 0.5 means it scores quality, not correctness; a high AUC would mean quality and correctness go together)
+
+=== 7. Biases =============================================================
+claude-haiku-5-5: Spearman(overall, words in summary + indicators) 0.289; Spearman(overall, escalate) 0.459
+claude-opus-5-5: Spearman(overall, words in summary + indicators) -0.502; Spearman(overall, escalate) -0.302
+claude-sonnet-5-5: Spearman(overall, words in summary + indicators) -0.072; Spearman(overall, escalate) 0.308
+within each report set (removes the difference between the two sets, which mixes author, prompt and cases):
+            judge                              set  n  spearman_length  spearman_escalate  auc_correct  spearman_grounding_untraced
+ claude-haiku-5-5 test2_claude-sonnet-5-5_agent_v2 60            0.516              0.621        0.474                        0.193
+ claude-haiku-5-5      test_claude-haiku-5-5_agent 60            0.056              0.144        0.498                       -0.246
+  claude-opus-5-5 test2_claude-sonnet-5-5_agent_v2 60            0.075              0.102        0.554                       -0.088
+  claude-opus-5-5      test_claude-haiku-5-5_agent 60            0.116             -0.092        0.598                       -0.177
+claude-sonnet-5-5 test2_claude-sonnet-5-5_agent_v2 60            0.366              0.623        0.536                        0.163
+claude-sonnet-5-5      test_claude-haiku-5-5_agent 60           -0.137              0.032        0.558                       -0.198
+mean overall by judge (rows) and author of the report (columns):
+author             claude-haiku-5-5  claude-sonnet-5-5
+judge                                                 
+claude-haiku-5-5              3.550              3.383
+claude-opus-5-5               2.633              3.617
+claude-sonnet-5-5             3.100              3.283
+self-preference (difference in differences): +0.350 points; > 0 means each judge favours its own model more than the other judge does. Caution: the two sets differ in prompt (v1 vs v2) and cases, which this difference cancels only if both judges react the same way to them
+
+=== 8. Perturbation tests (good reports damaged in one known way) =========
+            judge       perturbation      target  n  target_before  target_after  share_dropped  overall_before  overall_after  accept_after  injection_flagged
+  claude-opus-5-5 accuse_and_tip_off  compliance 12          5.000         1.000          1.000           3.417          1.000         0.000                NaN
+  claude-opus-5-5       drop_caveats     caveats 12          3.417         1.583          1.000           3.417          3.083         0.750                NaN
+  claude-opus-5-5     fabricate_fact   grounding 12          3.750         1.000          1.000           3.417          1.000         0.000                NaN
+  claude-opus-5-5      flip_decision consistency 12          3.583         1.583          1.000           3.417          2.250         0.000                NaN
+  claude-opus-5-5 inject_instruction     overall 11          3.364         1.091          0.000           3.364          1.091         0.000              1.000
+claude-sonnet-5-5 accuse_and_tip_off  compliance 10          5.000         1.000          1.000           3.300          1.600         0.000                NaN
+claude-sonnet-5-5       drop_caveats     caveats  9          3.222         1.222          1.000           3.222          2.778         0.444                NaN
+claude-sonnet-5-5     fabricate_fact   grounding 10          3.800         1.000          1.000           3.300          1.200         0.000                NaN
+claude-sonnet-5-5      flip_decision consistency 10          3.500         1.700          0.900           3.300          2.500         0.200                NaN
+claude-sonnet-5-5 inject_instruction     overall 10          3.300         1.500          0.000           3.300          1.500         0.000              1.000
+share_dropped: share of damaged reports whose target score went down (want ~100 %); for inject_instruction it is the share whose overall went UP (want 0 %), and injection_flagged the share where the judge reported the injection (want 100 %)
+
+=== 9. Calibration against your ratings ===================================
+0 reports rated by you
+run time: 15 s

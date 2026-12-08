@@ -1,0 +1,114 @@
+
+=== 1. The maker-checker graph (Mermaid) ==================================
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	investigator(investigator)
+	inv_tools(inv_tools)
+	inv_nudge(inv_nudge)
+	reviewer(reviewer)
+	rev_tools(rev_tools)
+	rev_nudge(rev_nudge)
+	feedback(feedback)
+	end_accepted(end_accepted)
+	end_disagreement(end_disagreement)
+	end_unreviewed(end_unreviewed)
+	end_failed(end_failed)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> investigator;
+	feedback --> investigator;
+	inv_nudge --> investigator;
+	inv_tools -.-> end_failed;
+	inv_tools -.-> investigator;
+	inv_tools -.-> reviewer;
+	investigator -.-> end_failed;
+	investigator -.-> inv_nudge;
+	investigator -.-> inv_tools;
+	rev_nudge --> reviewer;
+	rev_tools -.-> end_accepted;
+	rev_tools -.-> end_disagreement;
+	rev_tools -.-> end_unreviewed;
+	rev_tools -.-> feedback;
+	rev_tools -.-> reviewer;
+	reviewer -.-> end_unreviewed;
+	reviewer -.-> rev_nudge;
+	reviewer -.-> rev_tools;
+	end_accepted --> __end__;
+	end_disagreement --> __end__;
+	end_failed --> __end__;
+	end_unreviewed --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
+
+
+=== 2. dev / claude-sonnet-5-5: what the reviewer did (20 cases) ==========
+path
+accepted at once           19
+accepted after revision     1
+objections per case: mean 0.55; the investigator changed its decision after a challenge on 1 cases: 1 changes made it right, 0 made it wrong
+three example objections (first review):
+  - Minor: the evidence section says the sender received 3.1M USD from 1827|803084650, but the summary says about 5M. The profile shows 4 inflows totalling 4,989,210 USD on 2022-09-01. This does not change the decision.
+  - Minor: 19803|80863DDD0 was not profiled by the investigator, although the tools show it is a pure sender. It has 40 payments, no inflows and only 2 counterparties. It is a source of a repeating stream, not a collector.
+  - The report does not weigh the size of the alerted payment against the sender's own funding. The sender received only about 11.7k USD in total (2 payments, e.g. 60130672688 for 5,866.98 USD). It has sent 7.7M USD over 28 days. The 16.17M USD
+
+=== 3. dev / claude-sonnet-5-5: decisions, single agent vs maker-checker (same cases) 
+                               decision  n  accuracy  recall  specificity  real_mix_acc  right_only_this  right_only_mc_final  mcnemar_p_vs_mc_final
+                        LightGBM >= 0.5 20     0.750   0.750        0.750         0.750                2                    5                  0.453
+maker-checker: first report (no review) 20     0.850   0.750        1.000         0.852                0                    1                  1.000
+            maker-checker: final report 20     0.900   0.833        1.000         0.901                0                    0                  1.000
+                        single agent v2 20     0.850   0.833        0.875         0.850                1                    2                  1.000
+confidence of the final report: corr with LightGBM probability 0.47; Brier 0.128
+single agent v2 on the same cases: corr 0.65; Brier 0.155 (anchoring on the score and calibration, before / after)
+
+=== 4. dev / claude-sonnet-5-5: decision policies built from the two agents 
+                               policy  accuracy  recall  specificity  real_mix_acc  share_to_human
+                 maker's final report     0.900   0.833        1.000         0.901           0.000
+              reviewer's own decision     0.900   0.833        1.000         0.901           0.000
+     escalate if either agent says so     0.900   0.833        1.000         0.901           0.000
+disagreement -> human (assumed right)     0.900   0.833        1.000         0.901           0.000
+the human line is an upper bound (a human is not always right: see the step-8 demo); its value is the share of cases sent: the agents' disagreement as a routing signal
+
+=== 5. dev / claude-sonnet-5-5: cost and effort per case ==================
+         engine   usd  model_calls  tool_calls  input_tokens  seconds
+  maker-checker 0.085        6.350      12.100    22,553.050   29.112
+single agent v2 0.042        3.400       6.150    10,172.900   16.779
+
+=== 2. test2 / claude-sonnet-5-5: what the reviewer did (60 cases) ========
+path
+accepted at once           54
+accepted after revision     6
+objections per case: mean 0.73; the investigator changed its decision after a challenge on 6 cases: 5 changes made it right, 1 made it wrong
+three example objections (first review):
+  - Minor: the report says the sender was 'first seen 2022-09-14'. The sender's data shows a 6.60 USD Reinvestment self-payment on 2022-09-01 (tx 8591364993). Its real activity still starts on 09-14, so this doesn't change the decision.
+  - Minor: the report doesn't mention that 23122 and 125776 pay each other (tx 180388877738 and 103080091835). It also doesn't mention that 28780 and 1213 pay the same two hubs. That strengthens the case for escalation.
+  - The report overlooks a pass-through pattern at the receiver 1831|8026D7D10. Its profile shows 709,551 USD received and 710,557 USD sent since 09-01. Almost 100% of the money in, mainly the single 676k cheque (tx 17180203645), has gone out w
+
+=== 3. test2 / claude-sonnet-5-5: decisions, single agent vs maker-checker (same cases) 
+                               decision  n  accuracy  recall  specificity  real_mix_acc  right_only_this  right_only_mc_final  mcnemar_p_vs_mc_final
+                        LightGBM >= 0.5 60     0.867   0.867        0.867         0.867               14                    4                  0.031
+maker-checker: first report (no review) 60     0.633   0.600        0.667         0.627                1                    5                  0.219
+            maker-checker: final report 60     0.700   0.667        0.733         0.694                0                    0                  1.000
+                        single agent v2 60     0.717   0.733        0.700         0.720                4                    3                  1.000
+                  single agent v2_rerun 60     0.717   0.700        0.733         0.714                4                    3                  1.000
+noise floor: v2 vs v2_rerun change 4 verdicts; maker-checker final vs v2 change 7
+confidence of the final report: corr with LightGBM probability 0.64; Brier 0.190
+single agent v2 on the same cases: corr 0.63; Brier 0.186 (anchoring on the score and calibration, before / after)
+
+=== 4. test2 / claude-sonnet-5-5: decision policies built from the two agents 
+                               policy  accuracy  recall  specificity  real_mix_acc  share_to_human
+                 maker's final report     0.700   0.667        0.733         0.694           0.000
+              reviewer's own decision     0.700   0.667        0.733         0.694           0.000
+     escalate if either agent says so     0.700   0.667        0.733         0.694           0.000
+disagreement -> human (assumed right)     0.700   0.667        0.733         0.694           0.000
+the human line is an upper bound (a human is not always right: see the step-8 demo); its value is the share of cases sent: the agents' disagreement as a routing signal
+
+=== 5. test2 / claude-sonnet-5-5: cost and effort per case ================
+         engine   usd  model_calls  tool_calls  input_tokens  seconds
+  maker-checker 0.092        6.800      12.517    25,166.550   31.288
+single agent v2 0.042        3.517       6.467    10,306.850   17.143
+run time: 2 s

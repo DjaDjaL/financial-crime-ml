@@ -1,0 +1,44 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	investigator(investigator)
+	inv_tools(inv_tools)
+	inv_nudge(inv_nudge)
+	reviewer(reviewer)
+	rev_tools(rev_tools)
+	rev_nudge(rev_nudge)
+	feedback(feedback)
+	end_accepted(end_accepted)
+	end_disagreement(end_disagreement)
+	end_unreviewed(end_unreviewed)
+	end_failed(end_failed)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> investigator;
+	feedback --> investigator;
+	inv_nudge --> investigator;
+	inv_tools -.-> end_failed;
+	inv_tools -.-> investigator;
+	inv_tools -.-> reviewer;
+	investigator -.-> end_failed;
+	investigator -.-> inv_nudge;
+	investigator -.-> inv_tools;
+	rev_nudge --> reviewer;
+	rev_tools -.-> end_accepted;
+	rev_tools -.-> end_disagreement;
+	rev_tools -.-> end_unreviewed;
+	rev_tools -.-> feedback;
+	rev_tools -.-> reviewer;
+	reviewer -.-> end_unreviewed;
+	reviewer -.-> rev_nudge;
+	reviewer -.-> rev_tools;
+	end_accepted --> __end__;
+	end_disagreement --> __end__;
+	end_failed --> __end__;
+	end_unreviewed --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc

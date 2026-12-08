@@ -66,7 +66,7 @@ class ScriptedLLM:
 
     def create(self, *, model: str, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
                max_tokens: int) -> LLMResponse:  # fmt: skip
-        self.calls.append({"model": model, "messages": [dict(m) for m in messages],
+        self.calls.append({"model": model, "system": system, "messages": [dict(m) for m in messages],
                            "tools": [t["name"] for t in tools]})
         content = self.script(messages) if callable(self.script) else self.script[len(self.calls) - 1]
         stop = "tool_use" if any(b["type"] == "tool_use" for b in content) else "end_turn"
