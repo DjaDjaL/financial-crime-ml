@@ -1,0 +1,58 @@
+
+=== 1. The graph (drawn by LangGraph) =====================================
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	investigator(investigator)
+	nudge(nudge)
+	tools(tools)
+	human_review(human_review)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> investigator;
+	investigator -.-> __end__;
+	investigator -.-> nudge;
+	investigator -.-> tools;
+	nudge --> investigator;
+	tools -.-> __end__;
+	tools -.-> human_review;
+	tools -.-> investigator;
+	human_review --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
+
+-> p2b_08_graph.mmd (paste into https://mermaid.live to see the drawing)
+
+=== 2. Same 60 test2 cases: harness, harness again, LangGraph (Sonnet 5.5, prompt v2, agent mode) 
+          run  valid  accuracy  escalated  tool_calls  llm_calls  input_tokens  cost_usd  seconds
+      harness  1.000     0.717      0.517       5.467      3.517    10,306.850     0.042   17.143
+harness again  1.000     0.717      0.483       5.450      3.483     9,667.417     0.041   16.596
+    langgraph  1.000     0.700      0.467       5.567      3.550    10,378.500     0.042   16.883
+agreement between runs (the harness-vs-harness line is the noise floor):
+                      pair  same_verdict  kappa  corr_confidence  right_only_first  right_only_second  mcnemar_p
+  harness vs harness again         0.933  0.867            0.931                 2                  2      1.000
+      harness vs langgraph         0.917  0.834            0.923                 3                  2      1.000
+harness again vs langgraph         0.950  0.900            0.937                 2                  1      1.000
+
+=== 3. Lines of code of each engine =======================================
+shared building blocks (start_case, call_model, act): 57 lines
+harness loop (run_case): 31 lines
+LangGraph (build_graph + run_case_graph): 73 lines, of which the human-review node and the checkpointer come for free in the framework
+
+=== 4. Human in the loop on T-154618992759 (claude-haiku-5-5) =============
+the graph PAUSED at interrupt(); payload shown to the reviewer:
+{
+ "alert_id": "T-154618992759",
+ "recommendation": "escalate",
+ "confidence": 0.62,
+ "typology": "GATHER-SCATTER",
+ "summary": "The alert concerns a first-time ACH payment of 7,155.08 USD on 2022-09-14 19:35 from partnership 13146|8093F0380 to partnership 35364|80D75C770. The sender's history shows a burst of large ACH inflows from 12 counterparties between 2022-09-06 and 2022-09-12 (about 258.7k USD in 7 days, including one 165k USD payment), followed by outflows to several new counterparties from 2022-09-11 onward (2.4k, 16.2k, 5.7k, 10.9k USD) and then the alerted payment. This is a gather-then-scatter sequence consistent with GATHER-SCATTER layering. The receiver has been active since 2022-09-01 with many small cheque and cash receipts and one large outflow of 68.7k USD on 2022-09-02; it has no history with the sender. The outflows cover only a small share of the collected funds, so the full pass-through cannot be confirmed. The concern is the fan-in followed by rapid fan-out, not the model's new-pair or format reasons. Escalation for senior review is recommended.\""
+}
+saved state: next node ('human_review',), 9 messages checkpointed
+resumed from the checkpoint; recorded human decision: {'decision': 'close', 'note': 'ach bias', 'reviewer': 'level-2'}
+checkpoints saved for this case: 11 (one after each node: the run can be replayed or resumed from any of them)
+run time: 69 s

@@ -1,0 +1,24 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	investigator(investigator)
+	nudge(nudge)
+	tools(tools)
+	human_review(human_review)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> investigator;
+	investigator -.-> __end__;
+	investigator -.-> nudge;
+	investigator -.-> tools;
+	nudge --> investigator;
+	tools -.-> __end__;
+	tools -.-> human_review;
+	tools -.-> investigator;
+	human_review --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc

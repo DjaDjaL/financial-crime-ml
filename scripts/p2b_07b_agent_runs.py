@@ -7,6 +7,8 @@ Run from the repository root (after 7a). Three ways, from free to full:
 Needs the ANTHROPIC_API_KEY environment variable (except --dry-run). Prompts are tuned on --split dev only.
 Step 7 v2 options: --prompt v2, --no-model-score (hide the model probability and reasons), --lookahead 48 (hours of
 history visible after the alert), --tag (label; default built from the options, e.g. v2_noscore).
+Step 8 options: --engine langgraph (the same agent as a LangGraph graph; tag gets "_lg"), --trace (Langfuse traces
+and scores; needs LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL in the environment).
 Writes:  data/interim/medium/agent/runs/<split>_<model>_<mode>_<tag>.jsonl   full trajectories (SFT data later)
          data/interim/medium/agent/scores_<split>_<tag>.csv
          reports/p2b_07b_agent_medium_<split>_<tag>.txt (or ..._dryrun.txt)
@@ -36,6 +38,7 @@ from fincrime.agent.evaluate import cost_usd, evaluate_runs
 from fincrime.agent.harness import run_case
 from fincrime.agent.llm import AnthropicLLM, ScriptedLLM
 from fincrime.agent.tools import ToolBox
+from fincrime.agent.tracing import make_tracer
 from fincrime.common.config import load_yaml, repo_path
 from fincrime.common.report import TextReport
 
@@ -83,6 +86,9 @@ def main() -> None:
     ap.add_argument("--no-model-score", action="store_true", help="hide the model probability and reasons")
     ap.add_argument("--lookahead", type=float, default=None, help="hours of history visible AFTER the alert")
     ap.add_argument("--tag", default=None, help="experiment label in file names (default: prompt + variants)")
+    ap.add_argument("--engine", default="harness", choices=["harness", "langgraph"],
+                    help="step 8: our own loop (harness) or the same agent as a LangGraph graph")
+    ap.add_argument("--trace", action="store_true", help="step 8: send traces and scores to Langfuse")
     args = ap.parse_args()
 
     cfg = load_yaml("configs/agent.yaml")
@@ -91,7 +97,7 @@ def main() -> None:
     if args.no_model_score:
         acfg["show_model_score"] = False
     tag = args.tag or args.prompt + ("_noscore" if args.no_model_score else "") + (
-        f"_look{lookahead:g}" if lookahead else "")  # fmt: skip
+        f"_look{lookahead:g}" if lookahead else "") + ("_lg" if args.engine == "langgraph" else "")  # fmt: skip
     acfg["prompt_version"], acfg["tag"] = args.prompt, tag
     interim = repo_path(load_yaml("configs/paths.yaml")["ibm_aml_medium"]["interim"])
     agent_dir = interim / "agent"
@@ -121,10 +127,15 @@ def main() -> None:
                 raise SystemExit(f"preflight failed for {model}: {type(e).__name__}: {e}\n"
                                  "-> check the key (step-7 document, 'what to do') and the model id") from e
     workers = args.workers or acfg["workers"]
+    tracer = make_tracer(args.trace and not args.dry_run)
+    if args.engine == "langgraph":
+        from fincrime.agent.graph_agent import run_case_graph as engine
+    else:
+        engine = run_case
     rep.log(f"split {args.split}: {len(ids)} cases; models {models}; modes {args.modes}; {workers} threads; "
             f"budget {max_cost} USD (estimate at list prices)")  # fmt: skip
     rep.log(f"tag {tag}: prompt {args.prompt}, model score shown {acfg['show_model_score']}, "
-            f"lookahead {lookahead:g} h")  # fmt: skip
+            f"lookahead {lookahead:g} h, engine {args.engine}, Langfuse tracing {tracer.enabled}")  # fmt: skip
 
     # -------------------------------------------------------------------------------------------- 2. runs
     rep.section("2. Runs")
@@ -141,7 +152,7 @@ def main() -> None:
         if not hasattr(local, "store"):
             local.store = CaseStore(db)
         box = ToolBox(local.store, alert_id, acfg["show_model_score"], acfg["list_limit"], lookahead)
-        r = run_case(llm, model, box, mode, acfg).to_dict()
+        r = engine(llm, model, box, mode, acfg, tracer).to_dict()
         err = r["error"] or ""
         if any(k in err for k in ("AuthenticationError", "PermissionDeniedError", "credit balance")):
             with lock:
@@ -197,6 +208,14 @@ def main() -> None:
     rep.log(summary[[c for c in cols1 if c in summary]].to_string(index=False, float_format=lambda v: f"{v:.3f}"))
     rep.log("reliability and cost (per case):")
     rep.log(summary.dropna(subset=["tool_calls"])[cols2].to_string(index=False, float_format=lambda v: f"{v:,.3f}"))
+    if tracer.enabled:  # the truth becomes a score on each Langfuse trace: filter "wrong decisions" in the UI
+        tids = {(r["alert_id"], r["model"], r["mode"]): r.get("trace_id") for r in all_runs}
+        for row in per[per["status"] == "ok"].itertuples():
+            tid = tids.get((row.alert_id, row.model, row.mode))
+            tracer.score(tid, "decision_correct", float(row.escalate == row.eval_is_laundering))
+            tracer.score(tid, "confidence", float(row.confidence))
+        tracer.flush()
+        rep.log("Langfuse: traces and scores (decision_correct, confidence) sent")
     per.to_csv(agent_dir / f"scores_{args.split}_{'dryrun' if args.dry_run else tag}.csv", index=False)
 
     # -------------------------------------------------------------------------------------------- 4. examples

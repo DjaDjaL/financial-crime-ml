@@ -1,0 +1,34 @@
+
+=== 1. Cases, models, modes, budget =======================================
+split test2: 60 cases; models ['claude-sonnet-5-5']; modes ['agent']; 4 threads; budget 25 USD (estimate at list prices)
+tag v2_lg: prompt v2, model score shown True, lookahead 0 h, engine langgraph, Langfuse tracing False
+
+=== 2. Runs ===============================================================
+claude-sonnet-5-5 / agent: 60 runs in 260 s, status {'ok': 60}; spent so far 2.53 USD -> test2_claude-sonnet-5-5_agent_v2_lg.jsonl
+
+=== 3. Evaluation against the truth =======================================
+decision quality (escalate vs truth; real mix = 59 % laundering among alerts):
+            model               mode  cases  valid_reports  accuracy  acc_ci_low  acc_ci_high  precision  recall    f1  precision_at_real_mix  auc_confidence  typology_hit_on_patterns
+claude-sonnet-5-5              agent     60          1.000     0.700       0.575        0.801      0.714   0.667 0.690                  0.783           0.835                     0.167
+LightGBM (step 6) probability >= 0.5     60          1.000     0.867       0.758        0.931      0.867   0.867 0.867                  0.904           0.955                       NaN
+reliability and cost (per case):
+            model  mode  rejected_per_case  invented_citation_cases  tool_calls  llm_calls  input_tokens  output_tokens  cost_usd_per_case  seconds_per_case
+claude-sonnet-5-5 agent              0.000                    0.000       6.567      3.550    10,378.500      1,897.100              0.042            16.883
+
+=== 4. Example reports ====================================================
+--- escalated, truly laundering: T-154618992759 (claude-sonnet-5-5, agent), truth 1, pattern GATHER-SCATTER
+recommendation escalate (confidence 0.8), typology GATHER-SCATTER
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'trace_funds_upstream', 'list_transactions', 'list_transactions']
+indicators: Sender collected ~USD 259k from 12 distinct payers within 7 days (Sep 6-12), mostly ACH, including one USD 165k payment | Sender then started paying out to 5 different first-time counterparties between Sep 11 and Sep 14, including the alerted payment | Pass-through: outflows begin within hours/days of the large inflows, ACH throughout | All sender counterparties are new in the last 72h for outgoing payments; alerted pair has no history | Sender's account has a short history (first activity Sep 2) and outflows are in mid-size amounts (USD 2k-16k)
+summary: Sender 13146|8093F0380 (partnership, first seen Sep 2) received about USD 259k from 12 distinct payers in the 7 days before the alert, mostly by ACH and including a USD 165k payment on Sep 11. Since Sep 11 it has paid out to five different first-time counterparties, among them the alerted USD 7,155 ACH payment to 35364|80D75C770 on Sep 14. The pattern looks like collecting from many sources and then dispersing to many accounts, consistent with gather-scatter. The receiver mostly gets small recurring cheque and cash payments, and its history gives no explanation for the alerted payment. Only about USD 42k of the roughly USD 259k collected has left so far, so further dispersal may follow.
+--- closed, not laundering: T-42950485736 (claude-sonnet-5-5, agent), truth 0, pattern nan
+recommendation close (confidence 0.2), typology NONE
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'trace_funds_upstream', 'list_transactions', 'list_transactions']
+indicators: First-time sender-receiver pair with a relatively large amount (about 11.7k USD), which the model flagged | The sender has no visible inflows, so the source of the funds is unknown | The receiver only has 2 distinct payers, with repetitive recurring amounts, and small outflows
+summary: The sender (a Partnership) has almost no activity. It made one 2.1k USD payment on 2022-09-07 and had no incoming funds in the 72-hour upstream trace. The alert is a single 11.7k USD ACH payment to a Partnership receiver that is a first-time counterparty. The receiver has a steady history from 2022-09-01: 70 receipts from only 2 distinct payers, repeated identical amounts, and small outgoing cheques totalling about 10k USD. The receiver shows no fast pass-through, no collection from many or young accounts, no burst of payments to many accounts, and nothing returning to the sender. Beyond the model's reasons of new pair, ACH format and amount, I found no concrete flow indicator.
+--- wrong decision: T-34359997827 (claude-sonnet-5-5, agent), truth 0, pattern nan
+recommendation escalate (confidence 0.58), typology SCATTER-GATHER
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'trace_funds_upstream', 'list_transactions', 'list_transactions', 'get_account_profile', 'get_account_profile']
+indicators: Sender 11734|80B18EAD0 first appears 2022-09-14, so it is a genuinely young account. It has no recorded inflows in the 72h before the alert. | First-time pair: the sender has never paid this receiver before. | Sender and receiver both sent ACH payments to the same two hub accounts (125776|80B18FD90 and 23122|80B18EA30) within minutes of each other on 2022-09-14. | The hub accounts each received ACH from 5-6 distinct payers, mostly new in the last 72h. 23122 has sent about $581k in 28 days. | The receiver pays out to a fixed set of counterparties in repeated identical-amount payments ($518.88 and $266.62), alongside identical recurring inflows ($527.00 and $390.91). This looks like a scripted pattern. | Weak: ACH format and new pair are model reasons with little weight.
+summary: The alerted payment is $926.29 (790.50 EUR) by ACH on 2022-09-16 from a young sole proprietorship (11734|80B18EAD0, first seen 09-14) to 28561|80B18FB20. The two have no earlier history together. The sender has no recorded inflows and only two prior ACH payments, totalling $6.7k, to two corporate hubs (125776|80B18FD90 and 23122|80B18EA30). The receiver sent ACH to the same two hubs within minutes of the sender's payments on 09-14. Both hubs collect from several mostly new payers, and 23122 has high outbound volume. The receiver also shows repetitive identical-amount flows in and out. Taken together, the sender and receiver look like parallel intermediaries feeding common destinations, which is consistent with a scatter-gather or layering structure. The evidence is moderate, because the alerted amount is small and I found no clear pass-through of funds into the receiver. A senior review of the hub accounts is warranted.
+run time: 269 s; estimated spend 2.53 USD

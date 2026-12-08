@@ -23,9 +23,9 @@ dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10", "pre-commit>=3.7"]
 serving = ['fastapi>=0.111', 'uvicorn>=0.30', 'httpx>=0.27', 'streamlit>=1.36']
 deep = ['torch>=2.12', 'torch-geometric>=2.6']
 aml = ['pyspark>=4.0,<5', 'networkx>=3.3', 'xgboost>=2.0']
-# agent: step 7 needs only the SDK and DuckDB; LangGraph + Langfuse (step 8) and the RAG stack (step 9) are added
-# when their step comes, so that each step installs what it uses and nothing else.
-agent = ['anthropic>=1.0', 'duckdb>=2.0']
+# agent: SDK + DuckDB (step 7), LangGraph + Langfuse (step 8); the RAG stack (step 9) is added when its step comes,
+# so that each step installs what it uses and nothing else.
+agent = ['anthropic>=1.0', 'duckdb>=2.0', 'langgraph>=1.2', 'langfuse>=4']
 
 # PyTorch with CUDA 13.0 (RTX 4070 laptop, driver supports CUDA 13.5): torch comes from PyTorch's own index, every
 # other package from PyPI (explicit = true). On PyPI, Windows torch wheels are CPU-only. macOS falls back to PyPI.

@@ -29,6 +29,7 @@ from fincrime.agent.guardrails import untraced_numbers, validate_report
 from fincrime.agent.llm import LLM
 from fincrime.agent.schemas import REPORT_TOOL
 from fincrime.agent.tools import TOOL_SPECS, ToolBox
+from fincrime.agent.tracing import NoTracer, Tracer
 
 
 @dataclass
@@ -37,6 +38,8 @@ class RunResult:
     model: str
     mode: str
     tag: str = "v1"  # experiment label: prompt version and variants (e.g. v2_noscore)
+    engine: str = "harness"  # harness (our loop) | langgraph
+    trace_id: str | None = None  # Langfuse trace, when tracing is on
     status: str = "no_report"  # ok | invalid_report | no_report | error
     report: dict[str, Any] | None = None
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
@@ -74,72 +77,107 @@ def evidence_pack(box: ToolBox) -> dict[str, Any]:
     return pack
 
 
-def run_case(llm: LLM, model: str, box: ToolBox, mode: str, cfg: dict[str, Any]) -> RunResult:
-    """Investigate one alert. Never raises: an API or code error is recorded in the result."""
+@dataclass
+class CaseSetup:
+    """What both engines (our loop and LangGraph) need to start a case."""
+
+    messages: list[dict[str, Any]]
+    tools: list[dict[str, Any]]
+    outputs: list[str]  # every tool output text, for the untraced-numbers metric
+
+
+def start_case(box: ToolBox, mode: str) -> CaseSetup:
+    """First user message and tool list, for 'single' (fixed evidence pack) or 'agent' (free tools)."""
+    alert_text, _ = box.call("get_alert", {})
+    outputs = [alert_text]
+    if mode == "single":
+        pack = json.dumps(evidence_pack(box), default=str)
+        outputs.append(pack)
+        return CaseSetup([{"role": "user", "content": prompts.single_call_message(alert_text, pack)}], [REPORT_TOOL],
+                         outputs)  # fmt: skip
+    if mode == "agent":
+        return CaseSetup([{"role": "user", "content": prompts.task_message(alert_text)}], [*TOOL_SPECS, REPORT_TOOL],
+                         outputs)  # fmt: skip
+    raise ValueError(f"unknown mode {mode}")
+
+
+def call_model(llm: LLM, model: str, cfg: dict[str, Any], setup: CaseSetup, res: RunResult,
+               tracer: Tracer) -> list[dict[str, Any]]:  # fmt: skip
+    """One model call: appends the assistant turn (thinking blocks unchanged) and returns its tool_use blocks."""
+    with tracer.generation(model, res.llm_calls + 1) as gen:
+        resp = llm.create(model=model, system=prompts.SYSTEMS[cfg.get("prompt_version", "v1")],
+                          messages=setup.messages, tools=setup.tools, max_tokens=cfg["max_tokens"])  # fmt: skip
+        gen.update(output=[b for b in resp.content if b.get("type") != "thinking"], usage=resp.usage)
+    res.llm_calls += 1
+    _add_usage(res.usage, resp.usage)
+    setup.messages.append({"role": "assistant", "content": resp.content})
+    return [b for b in resp.content if b.get("type") == "tool_use"]
+
+
+def act(uses: list[dict[str, Any]], box: ToolBox, cfg: dict[str, Any], setup: CaseSetup, res: RunResult,
+        rounds: int, tracer: Tracer) -> tuple[bool, bool]:  # fmt: skip
+    """Answer every tool_use of one assistant turn in ONE user turn (API rule).
+
+    Returns (report accepted, this was a data-tool round). Updates `res` (report, status, errors).
+    """
+    results, done = [], False
+    for u in uses:
+        if u["name"] == "submit_report":
+            rep, errors = validate_report(u["input"], box.alert_id, box.seen_ids,
+                                          cfg.get("prompt_version", "v1") != "v1")  # fmt: skip
+            tracer.event("guardrails", {"accepted": rep is not None, "errors": errors})
+            if rep is not None:
+                res.report, res.status, done = rep.model_dump(), "ok", True
+                text = " ".join([rep.summary, *rep.indicators, *[e.observation for e in rep.evidence]])
+                res.untraced_numbers = untraced_numbers(text, setup.outputs)
+                results.append({"type": "tool_result", "tool_use_id": u["id"], "content": "Report accepted."})
+            else:
+                res.report_errors.append(errors)
+                res.status = "invalid_report"
+                results.append({"type": "tool_result", "tool_use_id": u["id"], "is_error": True,
+                                "content": "Report rejected, fix and resubmit:\n- " + "\n- ".join(errors)})
+        elif rounds >= cfg["max_steps"]:
+            results.append({"type": "tool_result", "tool_use_id": u["id"], "is_error": True,
+                            "content": "Tool budget exhausted: call submit_report now."})  # fmt: skip
+        else:
+            with tracer.tool(u["name"], u.get("input") or {}) as t:
+                text, is_err = box.call(u["name"], u.get("input") or {})
+                t.update(output=text[:2000], error=is_err)
+            setup.outputs.append(text)
+            results.append({"type": "tool_result", "tool_use_id": u["id"], "content": text,
+                            **({"is_error": True} if is_err else {})})  # fmt: skip
+    setup.messages.append({"role": "user", "content": results})
+    return done, any(u["name"] != "submit_report" for u in uses)
+
+
+def run_case(llm: LLM, model: str, box: ToolBox, mode: str, cfg: dict[str, Any],
+             tracer: Tracer | None = None) -> RunResult:  # fmt: skip
+    """Investigate one alert with our own loop. Never raises: an API or code error is recorded in the result."""
+    tracer = tracer or NoTracer()
     res = RunResult(alert_id=box.alert_id, model=model, mode=mode, tag=cfg.get("tag", "v1"))
     t0 = time.time()
-    outputs: list[str] = []  # every tool output text, for the untraced-numbers metric
-    try:
-        alert_text, _ = box.call("get_alert", {})
-        outputs.append(alert_text)
-        if mode == "single":
-            pack = json.dumps(evidence_pack(box), default=str)
-            outputs.append(pack)
-            first = prompts.single_call_message(alert_text, pack)
-            messages: list[dict[str, Any]] = [{"role": "user", "content": first}]
-            tools = [REPORT_TOOL]
-        elif mode == "agent":
-            messages = [{"role": "user", "content": prompts.task_message(alert_text)}]
-            tools = [*TOOL_SPECS, REPORT_TOOL]
-        else:
-            raise ValueError(f"unknown mode {mode}")
-        rounds, nudged = 0, False
-        max_turns = cfg["max_steps"] + cfg["max_report_retries"] + 3
-        for _ in range(max_turns):
-            resp = llm.create(model=model, system=prompts.SYSTEMS[cfg.get("prompt_version", "v1")],
-                              messages=messages, tools=tools,
-                              max_tokens=cfg["max_tokens"])  # fmt: skip
-            res.llm_calls += 1
-            _add_usage(res.usage, resp.usage)
-            messages.append({"role": "assistant", "content": resp.content})
-            uses = [b for b in resp.content if b.get("type") == "tool_use"]
-            if not uses:
-                if nudged:
+    setup = None
+    with tracer.case(box.alert_id, model, mode, res.tag, engine="harness") as case:
+        try:
+            setup = start_case(box, mode)
+            rounds, nudged = 0, False
+            for _ in range(cfg["max_steps"] + cfg["max_report_retries"] + 3):
+                uses = call_model(llm, model, cfg, setup, res, tracer)
+                if not uses:
+                    if nudged:
+                        break
+                    nudged = True
+                    setup.messages.append({"role": "user", "content": prompts.NUDGE})
+                    continue
+                done, tool_round = act(uses, box, cfg, setup, res, rounds, tracer)
+                rounds += int(tool_round)
+                if done or len(res.report_errors) > cfg["max_report_retries"]:
                     break
-                nudged = True
-                messages.append({"role": "user", "content": prompts.NUDGE})
-                continue
-            results, done = [], False
-            for u in uses:
-                if u["name"] == "submit_report":
-                    rep, errors = validate_report(u["input"], box.alert_id, box.seen_ids,
-                                                  cfg.get("prompt_version", "v1") != "v1")  # fmt: skip
-                    if rep is not None:
-                        res.report, res.status, done = rep.model_dump(), "ok", True
-                        text = " ".join([rep.summary, *rep.indicators, *[e.observation for e in rep.evidence]])
-                        res.untraced_numbers = untraced_numbers(text, outputs)
-                        results.append({"type": "tool_result", "tool_use_id": u["id"], "content": "Report accepted."})
-                    else:
-                        res.report_errors.append(errors)
-                        res.status = "invalid_report"
-                        results.append({"type": "tool_result", "tool_use_id": u["id"], "is_error": True,
-                                        "content": "Report rejected, fix and resubmit:\n- " + "\n- ".join(errors)})
-                elif rounds >= cfg["max_steps"]:
-                    results.append({"type": "tool_result", "tool_use_id": u["id"], "is_error": True,
-                                    "content": "Tool budget exhausted: call submit_report now."})  # fmt: skip
-                else:
-                    text, is_err = box.call(u["name"], u.get("input") or {})
-                    outputs.append(text)
-                    results.append({"type": "tool_result", "tool_use_id": u["id"], "content": text,
-                                    **({"is_error": True} if is_err else {})})  # fmt: skip
-            if any(u["name"] != "submit_report" for u in uses):
-                rounds += 1
-            messages.append({"role": "user", "content": results})
-            if done or len(res.report_errors) > cfg["max_report_retries"]:
-                break
-    except Exception as e:  # noqa: BLE001 - one failed case must not stop a batch of 60
-        res.status, res.error = "error", f"{type(e).__name__}: {e}"
-    res.tool_calls = box.calls
-    res.messages = messages if "messages" in locals() else []
-    res.seconds = time.time() - t0
+        except Exception as e:  # noqa: BLE001 - one failed case must not stop a batch of 60
+            res.status, res.error = "error", f"{type(e).__name__}: {e}"
+        res.tool_calls = box.calls
+        res.messages = setup.messages if setup else []
+        res.seconds = time.time() - t0
+        case.update(output=res.report, status=res.status)
+        res.trace_id = case.trace_id
     return res
