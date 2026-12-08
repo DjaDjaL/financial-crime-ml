@@ -126,6 +126,20 @@ TOOL_SPECS = [
     },
 ]
 TOOL_NAMES = [t["name"] for t in TOOL_SPECS]
+RAG_TOOL = {
+    "name": "search_guidance",
+    "description": (
+        "Search the bank's internal guidance for AML investigators: descriptions of the laundering typologies "
+        "(how each pattern looks in the data, what to check, what it can be confused with), transaction-monitoring "
+        "red flags and the indicators that weaken suspicion, the level-1 review procedure (escalation and closure "
+        "criteria, confidence, documentation, tipping-off) and caveats about this data set (artefacts, start of "
+        "the data). Ask a short question in plain English, e.g. 'how to tell fan-out from a company paying "
+        "suppliers'. Returns the 3 most relevant passages with their ids (e.g. 'procedure_l1#escalation-criteria'); "
+        "cite those ids in your report when you rely on them. It contains no information about specific accounts."
+    ),
+    "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"],
+                     "additionalProperties": False},  # fmt: skip
+}
 
 
 def assert_no_label_keys(obj: Any, path: str = "") -> None:
@@ -161,7 +175,8 @@ class ToolBox:
     """The tools of one investigation. `store` can be a CaseStore or any object with the same methods (tests)."""
 
     def __init__(self, store: CaseStore, alert_id: str, show_model_score: bool = True, list_limit: int = 25,
-                 lookahead_hours: float = 0.0) -> None:  # fmt: skip
+                 lookahead_hours: float = 0.0, retriever: Any = None, rag_level: str = "rerank",
+                 rag_k: int = 3) -> None:  # fmt: skip
         alert = store.alert(alert_id)
         if alert is None:
             raise KeyError(f"unknown alert {alert_id}")
@@ -170,6 +185,8 @@ class ToolBox:
         t = pd.Timestamp(alert["timestamp"]).to_pydatetime()
         self.cut: dt.datetime = t + dt.timedelta(hours=lookahead_hours)
         self.seen_ids: set[int] = set()
+        self.retriever, self.rag_level, self.rag_k = retriever, rag_level, rag_k  # step 9 (None = no RAG tool)
+        self.guidance_seen: list[str] = []
         self.calls: list[dict[str, Any]] = []
 
     # ---------------------------------------------------------------------------------------------- dispatch
@@ -190,6 +207,13 @@ class ToolBox:
             elif name == "get_pair_history":
                 out = self.store.pair_history(self._account(args, "account_a"), self._account(args, "account_b"),
                                               self.cut, self.list_limit)  # fmt: skip
+            elif name == "search_guidance" and self.retriever is not None:
+                q = str(args.get("query", "")).strip()
+                if not q:
+                    raise ValueError("'query' must be a non-empty question")
+                hits = self.retriever.search(q, self.rag_k, self.rag_level)
+                self.guidance_seen += [h.id for h in hits]
+                out = {"query": q, "passages": [{"id": h.id, "title": h.title, "text": h.text} for h in hits]}
             elif name == "trace_funds_upstream":
                 out = self.store.upstream(self._account(args, "account"), self.cut,
                                           _clamp(args.get("hours", 72), 1, 168), min(10, self.list_limit))  # fmt: skip

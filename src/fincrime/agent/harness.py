@@ -28,7 +28,7 @@ from fincrime.agent import prompts
 from fincrime.agent.guardrails import untraced_numbers, validate_report
 from fincrime.agent.llm import LLM
 from fincrime.agent.schemas import REPORT_TOOL
-from fincrime.agent.tools import TOOL_SPECS, ToolBox
+from fincrime.agent.tools import RAG_TOOL, TOOL_SPECS, ToolBox
 from fincrime.agent.tracing import NoTracer, Tracer
 
 
@@ -50,6 +50,7 @@ class RunResult:
     seconds: float = 0.0
     error: str | None = None
     messages: list[dict[str, Any]] = field(default_factory=list)  # full trajectory (SFT data later)
+    guidance: list[str] = field(default_factory=list)  # step 9: ids of the guidance passages retrieved
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -96,8 +97,9 @@ def start_case(box: ToolBox, mode: str) -> CaseSetup:
         return CaseSetup([{"role": "user", "content": prompts.single_call_message(alert_text, pack)}], [REPORT_TOOL],
                          outputs)  # fmt: skip
     if mode == "agent":
-        return CaseSetup([{"role": "user", "content": prompts.task_message(alert_text)}], [*TOOL_SPECS, REPORT_TOOL],
-                         outputs)  # fmt: skip
+        rag = [RAG_TOOL] if box.retriever is not None else []  # step 9: guidance search as one more tool
+        return CaseSetup([{"role": "user", "content": prompts.task_message(alert_text)}],
+                         [*TOOL_SPECS, *rag, REPORT_TOOL], outputs)  # fmt: skip
     raise ValueError(f"unknown mode {mode}")
 
 
@@ -176,6 +178,7 @@ def run_case(llm: LLM, model: str, box: ToolBox, mode: str, cfg: dict[str, Any],
         except Exception as e:  # noqa: BLE001 - one failed case must not stop a batch of 60
             res.status, res.error = "error", f"{type(e).__name__}: {e}"
         res.tool_calls = box.calls
+        res.guidance = list(box.guidance_seen)
         res.messages = setup.messages if setup else []
         res.seconds = time.time() - t0
         case.update(output=res.report, status=res.status)

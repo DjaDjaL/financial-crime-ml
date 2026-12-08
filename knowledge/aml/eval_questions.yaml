@@ -1,0 +1,63 @@
+# Retrieval evaluation set for step 9: questions an investigator could ask, written with OTHER words than the
+# guidance (so that keyword matching alone is not enough), each with the chunk(s) that answer it.
+# Chunk id = <file stem>#<heading slug>. Hand-written for this project; never seen by the agent.
+- q: An account got money from a dozen payers in three days and then paid many new accounts. Which pattern is that?
+  gold: [typologies#gather-scatter]
+- q: Money left one source, went through several middle accounts and all ended in one place.
+  gold: [typologies#scatter-gather]
+- q: After a few hops the funds came back to the account where they started.
+  gold: [typologies#cycle, red_flags#money-returning-to-the-sender]
+- q: One customer is wiring money to lots of different people within a couple of days.
+  gold: [typologies#fan-out]
+- q: Plenty of senders, a single beneficiary, all within a short window.
+  gold: [typologies#fan-in]
+- q: Layers of groups of accounts each paying the next group.
+  gold: [typologies#stack]
+- q: Two groups of accounts making many payments between them and few elsewhere.
+  gold: [typologies#bipartite]
+- q: A chain of quick hops of similar sums between accounts with no lasting relationship.
+  gold: [typologies#random]
+- q: The payment looks illicit but isolated, with no structure around it; what typology value should I report?
+  gold: [typologies#laundering-outside-documented-patterns]
+- q: The beneficiary forwarded the same sum the next day, leaving almost nothing on the account.
+  gold: [red_flags#rapid-movement-of-funds-pass-through]
+- q: It is the first transfer ever between these two parties and it is big. Is that enough to escalate?
+  gold: [red_flags#new-relationships-carrying-large-amounts, procedure_l1#escalation-criteria]
+- q: How do I check whether the payer was itself financed by recently created accounts?
+  gold: [red_flags#funds-collected-from-many-or-young-accounts]
+- q: Several transfers just under ten thousand dollars over two days.
+  gold: [red_flags#bursts-of-similar-amounts]
+- q: An account that used to get small cheques suddenly moves large electronic transfers.
+  gold: [red_flags#activity-inconsistent-with-the-account-history]
+- q: What makes an alert look less suspicious?
+  gold: [red_flags#indicators-that-weaken-suspicion, procedure_l1#closure-criteria]
+- q: What are the possible results of a first-line review?
+  gold: [procedure_l1#purpose-and-outcome-of-a-level-1-review]
+- q: In what order should I look at the parties of the alert?
+  gold: [procedure_l1#review-steps]
+- q: When should a case be handed to a senior investigator?
+  gold: [procedure_l1#escalation-criteria]
+- q: What do I have to write down when I dismiss an alert?
+  gold: [procedure_l1#closure-criteria]
+- q: What does it mean if I say I am 80 percent sure?
+  gold: [procedure_l1#confidence-and-decision]
+- q: Can I write in the report that the client is a criminal?
+  gold: [procedure_l1#documentation-standards]
+- q: Should I phone the client to ask about this transfer?
+  gold: [procedure_l1#tipping-off]
+- q: The account was first seen on 1 September; does that make it a new account?
+  gold: [data_caveats#start-of-the-data]
+- q: The model flags the payment because it was ACH. Should that weigh in my decision?
+  gold: [data_caveats#payment-format-ach]
+- q: Paid and received in the same currency; does that tell me anything?
+  gold: [data_caveats#currency-exchange]
+- q: I have no idea what the business does; is unexplained activity a reason to escalate?
+  gold: [data_caveats#no-customer-information]
+- q: The counterparty has hundreds of thousands of transactions. How should I read that?
+  gold: [data_caveats#hub-accounts]
+- q: Why do the false alerts resemble real laundering so much?
+  gold: [data_caveats#alerts-already-filtered-by-a-strong-model]
+- q: A company paying its suppliers looks like one account paying many accounts; how do I tell them apart?
+  gold: [typologies#fan-out]
+- q: Two partners that both buy from and sell to each other.
+  gold: [typologies#cycle, red_flags#money-returning-to-the-sender]

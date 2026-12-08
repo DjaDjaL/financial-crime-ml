@@ -38,3 +38,13 @@ budget:
   max_cost_usd: 25                 # the run stops starting new cases once the estimated spend reaches this
                                    # (full step-7 run: 60 cases x 2 models x 2 modes; set a spend limit in the
                                    # Claude Console as well)
+
+rag:  # step 9: the guidance search tool (src/fincrime/agent/rag.py)
+  folder: knowledge/aml                      # markdown guidance, versioned with the code (no data, no secret)
+  eval_questions: knowledge/aml/eval_questions.yaml
+  embed_model: sentence-transformers/all-MiniLM-L6-v2   # 22 M parameters, 384-dim vectors, fast on CPU
+  rerank_model: cross-encoder/ms-marco-MiniLM-L-6-v2    # reranker trained on MS MARCO passage ranking
+  candidates: 20                             # hybrid candidates passed to the reranker
+  level: rerank                              # level used by the agent tool (bm25 | dense | hybrid | rerank)
+  top_k: 3                                   # passages returned per search
+  device: cpu                                # small models; keeps the GPU free

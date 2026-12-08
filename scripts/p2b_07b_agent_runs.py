@@ -7,6 +7,8 @@ Run from the repository root (after 7a). Three ways, from free to full:
 Needs the ANTHROPIC_API_KEY environment variable (except --dry-run). Prompts are tuned on --split dev only.
 Step 7 v2 options: --prompt v2, --no-model-score (hide the model probability and reasons), --lookahead 48 (hours of
 history visible after the alert), --tag (label; default built from the options, e.g. v2_noscore).
+Step 9 option: --rag (with --prompt v2: the agent gets the search_guidance tool over knowledge/aml; tag gets "_rag";
+needs --extra rag).
 Step 8 options: --engine langgraph (the same agent as a LangGraph graph; tag gets "_lg"), --trace (Langfuse traces
 and scores; needs LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL in the environment).
 Writes:  data/interim/medium/agent/runs/<split>_<model>_<mode>_<tag>.jsonl   full trajectories (SFT data later)
@@ -89,6 +91,7 @@ def main() -> None:
     ap.add_argument("--engine", default="harness", choices=["harness", "langgraph"],
                     help="step 8: our own loop (harness) or the same agent as a LangGraph graph")
     ap.add_argument("--trace", action="store_true", help="step 8: send traces and scores to Langfuse")
+    ap.add_argument("--rag", action="store_true", help="step 9: search_guidance tool (prompt v2_rag)")
     args = ap.parse_args()
 
     cfg = load_yaml("configs/agent.yaml")
@@ -98,7 +101,11 @@ def main() -> None:
         acfg["show_model_score"] = False
     tag = args.tag or args.prompt + ("_noscore" if args.no_model_score else "") + (
         f"_look{lookahead:g}" if lookahead else "") + ("_lg" if args.engine == "langgraph" else "")  # fmt: skip
-    acfg["prompt_version"], acfg["tag"] = args.prompt, tag
+    if args.rag:  # step 9: prompt v2 + one paragraph about the guidance tool; agent mode only
+        if args.prompt != "v2":
+            raise SystemExit("--rag is defined on top of prompt v2: add --prompt v2")
+        tag += "_rag"
+    acfg["prompt_version"], acfg["tag"] = ("v2_rag" if args.rag else args.prompt), tag
     interim = repo_path(load_yaml("configs/paths.yaml")["ibm_aml_medium"]["interim"])
     agent_dir = interim / "agent"
     db = agent_dir / cfg["case_store"]["file"]
@@ -127,6 +134,13 @@ def main() -> None:
                 raise SystemExit(f"preflight failed for {model}: {type(e).__name__}: {e}\n"
                                  "-> check the key (step-7 document, 'what to do') and the model id") from e
     workers = args.workers or acfg["workers"]
+    retriever = None
+    if args.rag:
+        from fincrime.agent.rag import Retriever, load_chunks
+
+        rc = cfg["rag"]
+        retriever = Retriever(load_chunks(repo_path(rc["folder"])), rc["embed_model"], rc["rerank_model"],
+                              rc["candidates"], rc["device"])  # fmt: skip
     tracer = make_tracer(args.trace and not args.dry_run)
     if args.engine == "langgraph":
         from fincrime.agent.graph_agent import run_case_graph as engine
@@ -151,7 +165,8 @@ def main() -> None:
                 return None
         if not hasattr(local, "store"):
             local.store = CaseStore(db)
-        box = ToolBox(local.store, alert_id, acfg["show_model_score"], acfg["list_limit"], lookahead)
+        box = ToolBox(local.store, alert_id, acfg["show_model_score"], acfg["list_limit"], lookahead, retriever,
+                      cfg.get("rag", {}).get("level", "rerank"), cfg.get("rag", {}).get("top_k", 3))  # fmt: skip
         r = engine(llm, model, box, mode, acfg, tracer).to_dict()
         err = r["error"] or ""
         if any(k in err for k in ("AuthenticationError", "PermissionDeniedError", "credit balance")):

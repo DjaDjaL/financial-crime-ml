@@ -81,7 +81,19 @@ SYSTEM_V2 = SYSTEM_V2.replace(
 )
 assert SYSTEM_V2 != SYSTEM_V1 and "no such indicator found" in SYSTEM_V2
 assert SYSTEM_V2.count("Facts about this data") == 1 and "coin flip" in SYSTEM_V2
-SYSTEMS = {"v1": SYSTEM_V1, "v2": SYSTEM_V2}
+# v2_rag (step 9): v2 + the guidance search tool. Only one paragraph is added, so any difference with v2 comes from
+# having the guidance, not from a rewritten prompt.
+SYSTEM_V2_RAG = SYSTEM_V2.replace(
+    "How to work:",
+    """The bank's internal guidance (typology descriptions with what to check and common confusions, red flags \
+and weakening indicators, the level-1 procedure with escalation and closure criteria, caveats about this data) can \
+be searched with search_guidance. Consult it when you are unsure how to read a pattern or whether an indicator is \
+enough, and mention the passage ids you relied on in your indicators or limitations.
+
+How to work:""",
+)
+assert "search_guidance" in SYSTEM_V2_RAG
+SYSTEMS = {"v1": SYSTEM_V1, "v2": SYSTEM_V2, "v2_rag": SYSTEM_V2_RAG}
 SYSTEM = SYSTEM_V1  # backward-compatible name
 
 

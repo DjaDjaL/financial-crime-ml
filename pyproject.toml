@@ -26,6 +26,8 @@ aml = ['pyspark>=4.0,<5', 'networkx>=3.3', 'xgboost>=2.0']
 # agent: SDK + DuckDB (step 7), LangGraph + Langfuse (step 8); the RAG stack (step 9) is added when its step comes,
 # so that each step installs what it uses and nothing else.
 agent = ['anthropic>=1.0', 'duckdb>=2.0', 'langgraph>=1.2', 'langfuse>=4']
+# rag (step 9): embeddings and reranker; pulls torch, which comes from the CUDA index configured below
+rag = ['sentence-transformers>=5']
 
 # PyTorch with CUDA 13.0 (RTX 4070 laptop, driver supports CUDA 13.5): torch comes from PyTorch's own index, every
 # other package from PyPI (explicit = true). On PyPI, Windows torch wheels are CPU-only. macOS falls back to PyPI.
