@@ -81,3 +81,7 @@ defer:  # step 12: learning to defer (src/fincrime/agent/past_cases.py, scripts/
   band_edges: [0.0, 0.2, 0.4, 0.6, 0.8, 0.9, 1.0000001]   # probability bands of the model card
   l2d_cases: 200                          # validation alerts at the real mix: where to trust the agent (12b)
   l2d_seed: 44
+
+typology:  # step 13: naming the pattern (scripts/p2b_13_typology.py, summarize_structure tool)
+  hints_file: typology_hints.parquet      # under data/interim/medium/agent/: top-3 guesses of the typology classifier
+  top_k: 3                                # guesses shown to the agent

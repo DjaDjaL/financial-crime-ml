@@ -14,6 +14,9 @@ Step 12 options (learning to defer; after p2b_12a): --past-cases (the find_past_
 alerts with known outcomes; tag "_past"), --model-card (the model card of knowledge/model_card/ in the system prompt;
 tag "_card"); both need --prompt v2. --split l2d = 200 validation alerts at the real mix (drawn on first use), used
 to learn WHEN to trust the agent (p2b_12b), never to design prompts.
+Step 13 options (typology; --typology-hint needs p2b_13_typology first): --structure (the summarize_structure
+tool: the shape of the flows around the two accounts; tag "_struct"), --typology-hint (get_alert shows the guess of
+a typology classifier trained on past laundering; tag "_hint"); both on top of prompt v2, combinable with step 12.
 Step 9 option: --rag (with --prompt v2: the agent gets the search_guidance tool over knowledge/aml; tag gets "_rag";
 needs --extra rag).
 Step 8 options: --engine langgraph (the same agent as a LangGraph graph; tag gets "_lg"), --trace (Langfuse traces
@@ -114,6 +117,8 @@ def main() -> None:
     ap.add_argument("--rag", action="store_true", help="step 9: search_guidance tool (prompt v2_rag)")
     ap.add_argument("--past-cases", action="store_true", help="step 12: find_past_cases tool (prompt v2_past)")
     ap.add_argument("--model-card", action="store_true", help="step 12: model card in the system prompt (v2_card)")
+    ap.add_argument("--structure", action="store_true", help="step 13: summarize_structure tool")
+    ap.add_argument("--typology-hint", action="store_true", help="step 13: typology classifier guess in get_alert")
     ap.add_argument("--reviewer-model", help="step 11: model of the reviewer agent (default: same as investigator)")
     args = ap.parse_args()
 
@@ -129,17 +134,22 @@ def main() -> None:
         if args.prompt != "v2":
             raise SystemExit("--rag is defined on top of prompt v2: add --prompt v2")
         tag += "_rag"
-    if args.past_cases or args.model_card:  # step 12: v2 + past alerts and / or the model card
+    extras = args.past_cases or args.model_card or args.structure or args.typology_hint  # steps 12 and 13
+    if extras:
         if args.prompt != "v2" or args.rag or args.engine == "maker_checker":
-            raise SystemExit("--past-cases / --model-card are defined on top of prompt v2, without --rag or maker_checker")  # noqa: E501
-        tag += ("_card" if args.model_card else "") + ("_past" if args.past_cases else "")
+            raise SystemExit("--past-cases / --model-card / --structure / --typology-hint are defined on top of prompt "
+                             "v2, without --rag or maker_checker")  # fmt: skip
+        suffix = ("_card" if args.model_card else "") + ("_past" if args.past_cases else "") + (
+            "_struct" if args.structure else "") + ("_hint" if args.typology_hint else "")  # fmt: skip
+        tag += suffix
     acfg["prompt_version"], acfg["tag"] = ("v2_rag" if args.rag else args.prompt), tag
-    if args.past_cases or args.model_card:
+    if extras:
         from fincrime.agent import prompts
 
         card = repo_path(cfg["defer"]["model_card"]).read_text(encoding="utf-8") if args.model_card else None
-        version = "v2" + ("_card" if args.model_card else "") + ("_past" if args.past_cases else "")
-        prompts.SYSTEMS[version] = prompts.build_system(past_cases=args.past_cases, model_card=card)
+        version = "v2" + suffix
+        prompts.SYSTEMS[version] = prompts.build_system(past_cases=args.past_cases, model_card=card,
+                                                        structure=args.structure, typology_hint=args.typology_hint)
         acfg["prompt_version"] = version
     interim = repo_path(load_yaml("configs/paths.yaml")["ibm_aml_medium"]["interim"])
     agent_dir = interim / "agent"
@@ -186,6 +196,13 @@ def main() -> None:
         bank = PastCaseBank(pd.read_parquet(agent_dir / d["bank_file"]), pd.read_parquet(agent_dir / d["vectors_file"]),
                             d["outcome_delay_hours"], d["k_similar"])  # fmt: skip
         rep.log(f"past-case bank: {len(bank.bank):,} validation alerts, outcome delay {d['outcome_delay_hours']} h")
+    hints: dict[str, list] = {}
+    if args.typology_hint:  # step 13: written by p2b_13_typology.py
+        h = pd.read_parquet(agent_dir / cfg["typology"]["hints_file"])
+        hints = {a: json.loads(t) for a, t in zip(h["alert_id"], h["hint"], strict=True)}
+        missing = [a for a in ids if a not in hints]
+        if missing:
+            raise SystemExit(f"{len(missing)} cases have no typology hint: run p2b_13_typology.py first")
     tracer = make_tracer(args.trace and not args.dry_run)
     if args.engine == "maker_checker":  # step 11: investigator + reviewer agents (agent mode, prompt v2)
         if args.prompt != "v2" or any(m != "agent" for m in args.modes):
@@ -218,7 +235,8 @@ def main() -> None:
         if not hasattr(local, "store"):
             local.store = CaseStore(db)
         box = ToolBox(local.store, alert_id, acfg["show_model_score"], acfg["list_limit"], lookahead, retriever,
-                      cfg.get("rag", {}).get("level", "rerank"), cfg.get("rag", {}).get("top_k", 3), bank)  # fmt: skip
+                      cfg.get("rag", {}).get("level", "rerank"), cfg.get("rag", {}).get("top_k", 3), bank,
+                      args.structure, hints.get(alert_id))  # fmt: skip
         r = engine(llm, model, box, mode, acfg, tracer).to_dict()
         err = r["error"] or ""
         if any(k in err for k in ("AuthenticationError", "PermissionDeniedError", "credit balance")):

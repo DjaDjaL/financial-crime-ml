@@ -1,0 +1,34 @@
+
+=== 1. Cases, models, modes, budget =======================================
+split l2d: 200 cases; models ['claude-sonnet-5-5']; modes ['agent']; 4 threads; budget 25 USD (estimate at list prices)
+tag v2_hint: prompt v2, model score shown True, lookahead 0 h, engine harness, Langfuse tracing False
+
+=== 2. Runs ===============================================================
+claude-sonnet-5-5 / agent: 200 runs in 752 s, status {'ok': 200}; spent so far 8.48 USD -> l2d_claude-sonnet-5-5_agent_v2_hint.jsonl
+
+=== 3. Evaluation against the truth =======================================
+decision quality (escalate vs truth; real mix = 59 % laundering among alerts):
+            model               mode  cases  valid_reports  accuracy  acc_ci_low  acc_ci_high  precision  recall    f1  precision_at_real_mix  auc_confidence  typology_hit_on_patterns
+claude-sonnet-5-5              agent    200          1.000     0.760       0.696        0.814      0.910   0.772 0.836                  0.796           0.777                     0.272
+LightGBM (step 6) probability >= 0.5    200          1.000     0.845       0.788        0.889      0.921   0.880 0.900                  0.816           0.895                       NaN
+reliability and cost (per case):
+            model  mode  rejected_per_case  invented_citation_cases  tool_calls  llm_calls  input_tokens  output_tokens  cost_usd_per_case  seconds_per_case
+claude-sonnet-5-5 agent              0.000                    0.000       6.375      3.390    10,551.330      1,885.615              0.042            14.884
+
+=== 4. Example reports ====================================================
+--- escalated, truly laundering: V-146029492726 (claude-sonnet-5-5, agent), truth 1, pattern GATHER-SCATTER
+recommendation escalate (confidence 0.62), typology FAN-IN
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'trace_funds_upstream', 'list_transactions', 'list_transactions']
+indicators: Receiver first appears 2022-09-10, so it is genuinely young | Receiver was funded by 7 distinct first-time counterparties in about 3 days, all by ACH | The alerted payment would be the 8th distinct payer, which fits a fan-in burst | Receiver has made no outgoing payments yet, so there is no pass-through evidence | Sender is a high-volume account sending to the receiver for the first time (new pair)
+summary: The receiver, 110200|8062E7190 (partnership), first appears on 2022-09-10. Since then it has received 7 ACH payments from 7 different first-time payers, totalling about 33.1k USD. Six arrived within 22 minutes on 09-10 and one of 19.4k arrived on 09-13. The alerted 2,405 USD ACH payment from 143234|812CCBC30 would be the 8th distinct payer. This is a fan-in-like collection on a young account. The receiver has not sent any money onward, so I saw no pass-through or onward scatter. The sender is a high-volume account. It repeatedly sends large amounts to one other account (242300|8130F7990), and its payments to the receiver are a new relationship of small size relative to its flows. The sender's own funding looks like ordinary repeated counterparties. The main concern is the receiver's collection pattern. The evidence is moderate, and escalation is suggested for review of the receiver's onward flows.
+--- closed, not laundering: V-171798756278 (claude-sonnet-5-5, agent), truth 0, pattern nan
+recommendation close (confidence 0.25), typology NONE
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'trace_funds_upstream', 'list_transactions']
+indicators: First-time pair (model reason only) | ACH format (simulator artefact) | Sender's inflows come mostly from one payer in identical regular cheques, with no many-source collection | Alerted payment (~6.3k) is small relative to ~368k received and is the sender's first outgoing payment, so no pass-through pattern | Receiver first seen 2022-09-04 with a single 71.75 USD inbound; no fan-out or onward flow visible
+summary: The alerted payment is 6,315.73 USD (5,389.84 EUR, ACH) from a corporation to a sole proprietorship on 2022-09-13. It is the first payment between the pair, and the sender has made no outgoing payments before. The sender received about 368k USD over 28 days. Nearly all of it was cheques from one payer, 70|1004286A8, in identical 25,072.52 USD amounts about every 1 to 2 days, plus a few payments from two other accounts. The alerted amount is a small share of that inflow and is not matched to any specific inbound payment. The sender shows no sign of funds gathered from many or young accounts. The receiver has almost no history (one 71.75 USD inbound on 2022-09-04) and no onward payments. The only indicators are the model's own reasons (new pair, ACH, amount). The repeated identical cheque amounts are unusual but come from one source and show no rapid pass-through or fan pattern.
+--- wrong decision: V-85899752134 (claude-sonnet-5-5, agent), truth 1, pattern FAN-IN
+recommendation close (confidence 0.2), typology NONE
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'trace_funds_upstream', 'list_transactions']
+indicators: First-time sender→receiver pair with a relatively large amount (about 11.9k USD), which is a model reason only | ACH format, which is a weak simulator artefact | No fan-in: the sender is funded by a single repeating payer | No rapid pass-through of similar amounts: the inflows are small and regular, about 3k per day | Counterparties are not young: all first seen on 2022-09-01 or 2022-09-02, so history is unknown | The receiver has no inbound payments and only one outbound payment on 2022-09-01
+summary: The alert is a 79,400.61 Yuan payment (about 11,855 USD) by ACH from a partnership account to a sole proprietorship account on 2022-09-13. It is the first payment between the two. The sender's observed inflows come only from one payer, in a regular series of identical small payments (2,515.05 and 480.79 USD) from 2022-09-01 to 2022-09-13. They total about 27k USD and do not form a fan-in from many or young accounts. The sender's outflows are sporadic and go to three different counterparties. None of them match the inflows in amount or timing, so there is no clear pass-through within 48 hours. The receiver is an account first seen on 2022-09-01, with no inbound history and a single large outbound payment on that date, so its history is unknown. I found no return flow to the sender and no burst of similar amounts to or from many accounts. The alert rests on the model's reasons (new pair, ACH, amount), which are not enough to escalate.
+run time: 764 s; estimated spend 8.48 USD

@@ -28,7 +28,7 @@ from fincrime.agent import prompts
 from fincrime.agent.guardrails import untraced_numbers, validate_report
 from fincrime.agent.llm import LLM
 from fincrime.agent.schemas import REPORT_TOOL
-from fincrime.agent.tools import PAST_CASES_TOOL, RAG_TOOL, TOOL_SPECS, ToolBox
+from fincrime.agent.tools import PAST_CASES_TOOL, RAG_TOOL, STRUCTURE_TOOL, TOOL_SPECS, ToolBox
 from fincrime.agent.tracing import NoTracer, Tracer
 
 
@@ -100,8 +100,9 @@ def start_case(box: ToolBox, mode: str) -> CaseSetup:
     if mode == "agent":
         rag = [RAG_TOOL] if box.retriever is not None else []  # step 9: guidance search as one more tool
         past = [PAST_CASES_TOOL] if getattr(box, "past_cases", None) is not None else []  # step 12: past alerts
+        shape = [STRUCTURE_TOOL] if getattr(box, "structure", False) else []  # step 13: shape of the flows
         return CaseSetup([{"role": "user", "content": prompts.task_message(alert_text)}],
-                         [*TOOL_SPECS, *rag, *past, REPORT_TOOL], outputs)  # fmt: skip
+                         [*TOOL_SPECS, *rag, *past, *shape, REPORT_TOOL], outputs)  # fmt: skip
     raise ValueError(f"unknown mode {mode}")
 
 

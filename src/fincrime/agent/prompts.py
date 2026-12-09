@@ -105,14 +105,30 @@ PAST_CASES_PARAGRAPH = (
     "confirmed alerts on the same accounts are relevant context: mention them in your report."
 )
 
+# Step 13 (typology): the shape of the flows, and the guess of a typology classifier.
+STRUCTURE_PARAGRAPH = (
+    "Naming the typology matters as much as the decision: a level-2 investigator and a suspicious activity report "
+    "need to know WHAT pattern the money follows. Before choosing the typology, call summarize_structure: it shows "
+    "the shape of the flows around the two accounts (fans, convergence, common sources, paths back to the sender, "
+    "groups paying groups). Choose the typology from that shape, and say in the summary which signal supports it. "
+    "You see only part of a pattern: if the shape fits two typologies, pick the more specific one and mention the "
+    "other in the limitations."
+)
+HINT_PARAGRAPH = (
+    "get_alert also shows typology_classifier_guess: what a classifier trained on past laundering would call this "
+    "payment if it were laundering. It is a hint about the TYPOLOGY only, not about the decision; confirm or "
+    "correct it from the flows."
+)
 
-def build_system(base: str = SYSTEM_V2, past_cases: bool = False, model_card: str | None = None) -> str:
-    """v2 + the step-12 paragraphs (each inserted once, before 'How to work:')."""
+
+def build_system(base: str = SYSTEM_V2, past_cases: bool = False, model_card: str | None = None,
+                 structure: bool = False, typology_hint: bool = False) -> str:  # fmt: skip
+    """v2 + the step-12 and step-13 paragraphs (each inserted once, before 'How to work:')."""
     out = base
-    if past_cases:
-        out = out.replace("How to work:", PAST_CASES_PARAGRAPH + "\n\nHow to work:", 1)
-    if model_card:
-        out = out.replace("How to work:", model_card.strip() + "\n\nHow to work:", 1)
+    for on, text in ((past_cases, PAST_CASES_PARAGRAPH), (bool(model_card), (model_card or "").strip()),
+                     (structure, STRUCTURE_PARAGRAPH), (typology_hint, HINT_PARAGRAPH)):  # fmt: skip
+        if on:
+            out = out.replace("How to work:", text + "\n\nHow to work:", 1)
     assert out.count("How to work:") == 1
     return out
 

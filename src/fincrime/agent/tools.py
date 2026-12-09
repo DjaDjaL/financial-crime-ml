@@ -153,6 +153,22 @@ PAST_CASES_TOOL = {  # step 12: case-based memory of past alerts with known outc
     "input_schema": {"type": "object", "properties": {"k": {"type": "integer", "description": "1 to 10"}},
                      "required": [], "additionalProperties": False},  # fmt: skip
 }
+STRUCTURE_TOOL = {  # step 13: the shape of the flows around the alert, to name the typology
+    "name": "summarize_structure",
+    "description": (
+        "Summarise the SHAPE of the money flows around the alert's sender and receiver over the last `hours` before "
+        "the alert (default 72, 1 to 168): distinct payers and payees of each account, the sender's payees "
+        "converging on a common destination, the receiver's payers fed by a common source, paths from the receiver "
+        "back to the sender, and other accounts paying several of the sender's payees or receiving from several of "
+        "the receiver's payers. How to read it: many payers into one account = FAN-IN; one account paying many = "
+        "FAN-OUT; both on the same account = GATHER-SCATTER; payees converging on one destination, or payers fed by "
+        "one source = SCATTER-GATHER; a path from the receiver back to the sender (the alerted payment closes the "
+        "loop) = CYCLE; groups of senders paying groups of receivers = BIPARTITE (several layers = STACK); a chain "
+        "of fast hops with similar amounts and none of these shapes = RANDOM. Use it before choosing the typology."
+    ),
+    "input_schema": {"type": "object", "properties": {"hours": {"type": "integer", "description": "1 to 168"}},
+                     "required": [], "additionalProperties": False},  # fmt: skip
+}
 
 
 def assert_no_label_keys(obj: Any, path: str = "") -> None:
@@ -189,7 +205,8 @@ class ToolBox:
 
     def __init__(self, store: CaseStore, alert_id: str, show_model_score: bool = True, list_limit: int = 25,
                  lookahead_hours: float = 0.0, retriever: Any = None, rag_level: str = "rerank",
-                 rag_k: int = 3, past_cases: Any = None) -> None:  # fmt: skip
+                 rag_k: int = 3, past_cases: Any = None, structure: bool = False,
+                 typology_hint: list[dict[str, Any]] | None = None) -> None:  # fmt: skip
         alert = store.alert(alert_id)
         if alert is None:
             raise KeyError(f"unknown alert {alert_id}")
@@ -201,6 +218,8 @@ class ToolBox:
         self.retriever, self.rag_level, self.rag_k = retriever, rag_level, rag_k  # step 9 (None = no RAG tool)
         self.guidance_seen: list[str] = []
         self.past_cases = past_cases  # step 12 (None = no find_past_cases tool)
+        self.structure = structure  # step 13: summarize_structure tool
+        self.typology_hint = typology_hint  # step 13: the typology classifier's top guesses, shown in get_alert
         self.calls: list[dict[str, Any]] = []
 
     # ---------------------------------------------------------------------------------------------- dispatch
@@ -232,6 +251,9 @@ class ToolBox:
                 a = self.alert
                 out = self.past_cases.lookup(self.alert_id, a["timestamp"], a["from_key"], a["to_key"],
                                              _clamp(args.get("k", 5), 1, 10))  # fmt: skip
+            elif name == "summarize_structure" and self.structure:
+                a = self.alert
+                out = self.store.structure(a["from_key"], a["to_key"], self.cut, _clamp(args.get("hours", 72), 1, 168))
             elif name == "trace_funds_upstream":
                 out = self.store.upstream(self._account(args, "account"), self.cut,
                                           _clamp(args.get("hours", 72), 1, 168), min(10, self.list_limit))  # fmt: skip
@@ -274,6 +296,13 @@ class ToolBox:
                 "top_reasons": [{**r, "meaning": FEATURE_MEANING.get(r["feature"], "")} for r in reasons],
                 "note": "The model score is one input. " + ARTEFACT_NOTE,
             }
+        if self.typology_hint:  # step 13: a separate classifier trained on past laundering with known typologies
+            out["typology_classifier_guess"] = {
+                "top": self.typology_hint,
+                "note": "A classifier trained on past laundering payments guesses which typology this payment would "
+                        "belong to IF it is laundering; it says nothing about whether it is. Check it against the "
+                        "flows.",
+            }  # fmt: skip
         return out
 
 

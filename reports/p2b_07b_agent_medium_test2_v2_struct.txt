@@ -1,0 +1,34 @@
+
+=== 1. Cases, models, modes, budget =======================================
+split test2: 60 cases; models ['claude-sonnet-5-5']; modes ['agent']; 4 threads; budget 25 USD (estimate at list prices)
+tag v2_struct: prompt v2, model score shown True, lookahead 0 h, engine harness, Langfuse tracing False
+
+=== 2. Runs ===============================================================
+claude-sonnet-5-5 / agent: 60 runs in 240 s, status {'ok': 60}; spent so far 2.47 USD -> test2_claude-sonnet-5-5_agent_v2_struct.jsonl
+
+=== 3. Evaluation against the truth =======================================
+decision quality (escalate vs truth; real mix = 59 % laundering among alerts):
+            model               mode  cases  valid_reports  accuracy  acc_ci_low  acc_ci_high  precision  recall    f1  precision_at_real_mix  auc_confidence  typology_hit_on_patterns
+claude-sonnet-5-5              agent     60          1.000     0.683       0.558        0.787      0.704   0.633 0.667                  0.774           0.838                     0.200
+LightGBM (step 6) probability >= 0.5     60          1.000     0.867       0.758        0.931      0.867   0.867 0.867                  0.904           0.955                       NaN
+reliability and cost (per case):
+            model  mode  rejected_per_case  invented_citation_cases  tool_calls  llm_calls  input_tokens  output_tokens  cost_usd_per_case  seconds_per_case
+claude-sonnet-5-5 agent              0.000                    0.000       6.700      3.350     9,591.467      1,876.450              0.041            15.452
+
+=== 4. Example reports ====================================================
+--- escalated, truly laundering: T-154618992759 (claude-sonnet-5-5, agent), truth 1, pattern GATHER-SCATTER
+recommendation escalate (confidence 0.72), typology GATHER-SCATTER
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'summarize_structure', 'trace_funds_upstream', 'list_transactions']
+indicators: Sender collected ~$259k in 7 days from 12 distinct payers (mostly ACH), including a single $165k payment | Sender then began paying out to 5 new counterparties within 1-3 days (2.4k, 16.2k, 5.7k, 10.9k, alerted 7.2k) | Every payee of the sender is new in the last 72h; first-time pair for the alerted payment | Receiver is a first-time counterparty of the sender and has had no outgoing activity since 2022-09-02 | Burst of ACH payments of similar mid-size amounts in both directions
+summary: Sender 13146|8093F0380 (Partnership; first seen 2022-09-02) received about $259k from 12 distinct payers between 2022-09-06 and 2022-09-12, mostly ACH, with a $165k inflow on 2022-09-11. Starting a few hours later it paid out to 5 different new counterparties within about 3 days, about $42k so far, including the alerted $7,155 ACH payment to a first-time receiver. This many-in then many-out shape, with fast onward movement to new payees, is consistent with gather-scatter. The receiver has only small cash and cheque inflows and has not sent anything onward since 2022-09-02. The structure summary found no path from the receiver back to the sender and no payees converging on a common destination. The sender's payout so far is only a fraction of the inflow, so the pass-through is partial.
+--- closed, not laundering: T-42950206456 (claude-sonnet-5-5, agent), truth 0, pattern nan
+recommendation close (confidence 0.25), typology NONE
+tools: ['get_alert', 'get_pair_history', 'get_account_profile', 'get_account_profile', 'summarize_structure', 'list_transactions']
+indicators: Bidirectional ACH payments between the pair within 4 days (3,346.68 out, 2,692.68 back, 4,050.08 alerted) | Model reasons are mainly reciprocity and ACH format (weak, simulator artefact) | No fan-in, fan-out, convergence or multi-hop return path in the 72h structure summary
+summary: The alerted payment is 4,050.08 USD by ACH from 66226|84C5387C0 to 158306|84C5389A0 on 2022-09-16. The pair previously exchanged two payments: 3,346.68 USD out on 09-12 and 2,692.68 USD back on 09-13. The amounts differ and the exchange is small, so it looks like a modest two-way trade relationship, not a round-trip. The sender has only 3 distinct payers since 09-02, and its inflows, mainly repeated identical payments from one counterparty, were not forwarded onward. Its outflows are minimal. The receiver pays out via cheque and cash to one payee, not many, and its inflows are small. The structure summary shows no fan-in, fan-out, convergence or return path through other accounts. I found no pass-through with matching amounts, no young-account funding and no burst of similar amounts. The model's score rests mostly on reciprocity and ACH format, which carry little evidential weight.
+--- wrong decision: T-34360014460 (claude-sonnet-5-5, agent), truth 1, pattern FAN-OUT
+recommendation close (confidence 0.3), typology NONE
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'summarize_structure', 'trace_funds_upstream', 'list_transactions', 'get_account_profile']
+indicators: First-time sender→receiver pair carrying about 16.3k USD (ACH) | Sender made two ACH payments of 10.0k and 16.3k USD to two different new counterparties within about 6 hours | Sender's visible inflows in the last 72 hours total only about 290 USD, so the source of the outgoing funds cannot be seen | No fan-in, fan-out, convergence, or return path found
+summary: The alerted payment moves 16,264.68 USD (1.71M Yen) by ACH from a partnership account (5475|803CB9FE0) to a sole proprietorship (54762|814641290) on 2022-09-16 02:21. It is the first payment between the two. Both accounts first appear on 2022-09-02 or earlier, so their history is unknown rather than young. The sender has only small credit-card inflows (about 290 USD in 72 hours) and two sizeable ACH outflows to two different new payees. The receiver has only tiny prior inflows and no outflows. summarize_structure shows no fan-in, fan-out, scatter-gather, bipartite or cycle shape, and no path from the receiver back to the sender. The upstream trace shows no collection from many or young accounts and no pass-through of received funds. The remaining signals are the model's reasons (new pair, ACH, amount), which carry little weight on their own. Because the sender's funding for the large outflows is not visible, a senior review is not clearly warranted, so I recommend closing.
+run time: 251 s; estimated spend 2.47 USD

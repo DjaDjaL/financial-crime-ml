@@ -1,0 +1,34 @@
+
+=== 1. Cases, models, modes, budget =======================================
+split l2d: 200 cases; models ['claude-sonnet-5-5']; modes ['agent']; 4 threads; budget 25 USD (estimate at list prices)
+tag v2_struct: prompt v2, model score shown True, lookahead 0 h, engine harness, Langfuse tracing False
+
+=== 2. Runs ===============================================================
+claude-sonnet-5-5 / agent: 200 runs in 757 s, status {'ok': 200}; spent so far 7.89 USD -> l2d_claude-sonnet-5-5_agent_v2_struct.jsonl
+
+=== 3. Evaluation against the truth =======================================
+decision quality (escalate vs truth; real mix = 59 % laundering among alerts):
+            model               mode  cases  valid_reports  accuracy  acc_ci_low  acc_ci_high  precision  recall    f1  precision_at_real_mix  auc_confidence  typology_hit_on_patterns
+claude-sonnet-5-5              agent    200          1.000     0.730       0.665        0.787      0.926   0.715 0.807                  0.828           0.799                     0.158
+LightGBM (step 6) probability >= 0.5    200          1.000     0.845       0.788        0.889      0.921   0.880 0.900                  0.816           0.895                       NaN
+reliability and cost (per case):
+            model  mode  rejected_per_case  invented_citation_cases  tool_calls  llm_calls  input_tokens  output_tokens  cost_usd_per_case  seconds_per_case
+claude-sonnet-5-5 agent              0.005                    0.000       6.530      3.155     9,035.685      1,872.545              0.039            14.971
+
+=== 4. Example reports ====================================================
+--- escalated, truly laundering: V-171798917637 (claude-sonnet-5-5, agent), truth 1, pattern SCATTER-GATHER
+recommendation escalate (confidence 0.72), typology FAN-OUT
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'summarize_structure', 'list_transactions']
+indicators: Sender paid 7 distinct, first-time counterparties within about 24h (2022-09-12 06:35 to 2022-09-13 05:18), a burst of ACH payments | Burst of similar sub-10k USD amounts (about 8.5k–10.4k) to different receivers, including the alerted 10,360.57 | Sender's own inflow is trivial (about 460 USD cheques from one payer), while outflows total about 255.8M USD, which is not explained by external funding | Very large 255.76M USD ACH sent at 2022-09-13 02:10 to a new counterparty, preceded by an own-account USD to EUR conversion | Alerted payment is a first-time pair with no prior relationship
+summary: Sender 112719|80AE12250 (corporation) was almost dormant: it received only about 460 USD cheques from one payer, plus self-reinvestment entries. From 2022-09-12 06:35 to 2022-09-13 05:18 it sent ACH payments to 7 distinct first-time counterparties, and the alerted payment is the 8th payment in this burst. Outflows are about 255.8M USD, almost all in one 255.76M USD transfer. The other payments are in a band of about 0.8k–10.4k USD, mostly just under 10k. The sender's funding source is not visible, and its inflows are negligible compared with what it sent. The receiver 5784|81B209530 (corporation) receives mainly from other sources (about 2.5M USD in 7 days from 2 payers) and sends out little, so it shows no immediate pass-through of the alerted funds. summarize_structure found no convergence, no cycle and no common source. The shape that stands out is the sender's fan-out of similar-sized payments to many new payees in a short time. The very large unexplained outflow adds to the concern.
+--- closed, not laundering: V-171798756278 (claude-sonnet-5-5, agent), truth 0, pattern nan
+recommendation close (confidence 0.25), typology NONE
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'summarize_structure', 'trace_funds_upstream', 'list_transactions']
+indicators: First-time pair (model reason, not sufficient) | Sender received 13 near-identical 25,072.52 USD cheques from a single payer over 13 days, but is accumulating and has not paid out | Alerted payment (6,315.73 USD) is the sender's first ever outgoing payment and small relative to the roughly 368k USD received | Receiver first seen 2022-09-04 with one tiny card receipt; no onward activity visible | No fan-in/fan-out, convergence, or return path found
+summary: The sender (corporation, data start history unknown) received about 368k USD from 3 counterparties, mostly a steady series of identical 25,072.52 USD cheques from one payer. It has sent nothing before the alerted 6,315.73 USD ACH payment to a sole proprietorship first seen on 2022-09-04. The outgoing amount is a small fraction of inflows, so there is no pass-through within 48 hours with similar amounts. There is no fan-in from many sources (one main payer), no fan-out, no common destination and no path from receiver back to sender. The alert rests on model reasons (new pair, ACH format, amount), which are weak on their own. The repeated identical cheques are slightly unusual but come from a single source, which is not enough to match a typology.
+--- wrong decision: V-188979513628 (claude-sonnet-5-5, agent), truth 1, pattern FAN-IN
+recommendation close (confidence 0.25), typology NONE
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'summarize_structure', 'trace_funds_upstream', 'list_transactions', 'list_transactions', 'list_transactions', 'get_pair_history', 'list_transactions']
+indicators: First-time sender-receiver pair (model reason, weak on its own) | Sender outflows (~1.8M in 7d) far exceed its visible inflows (~25k), with source of funds unknown | Sender payments concentrated on one payee (1831|8021829B0), with repeated identical amounts | Receiver got one 8.55M ACH on 2022-09-09 and has not passed it on
+summary: The alerted payment is 13,657 USD by ACH on 2022-09-13 15:59, from sole proprietorship 11304|800AF1580 to corporation 718|800569E30. It is the first payment between the two accounts. The sender has been active since 2022-09-01, so its history is unknown rather than young. It makes many payments to only 9 counterparties, mostly large repeated payments to 1831|8021829B0, and it receives little. The receiver got one very large inflow on 2022-09-09, and since then its outflows have been small and spread over a few payees. The structure summary found no fan-in or fan-out, no convergence on a common destination, no common upstream source, and no path from the receiver back to the sender. I found no pass-through of the alerted amount: the sender's funding in the window was only about 14k USD from 2 established payers, and the receiver did not forward the funds quickly. The alerted payment is small compared with the sender's usual flows. The only signals are the model's reasons: new pair, ACH format and amount. These are not enough to escalate.
+run time: 767 s; estimated spend 7.89 USD

@@ -251,6 +251,92 @@ class CaseStore:
                 "incoming_usd": _money(total["usd"]), "distinct_payers": int(total["payers"]),
                 "returned_payers": len(out), "payers": out}  # fmt: skip
 
+    # ------------------------------------------------------------------------------------------------ structure
+    def structure(self, sender: str, receiver: str, cut: dt.datetime, hours: int) -> dict[str, Any]:
+        """The SHAPE of the money flows around the alert's two accounts in [cut - hours, cut) (step 13): the signals
+        that tell the AMLworld typologies apart, which listings capped at 25 rows cannot show.
+
+        fan-in / fan-out: distinct payers / payees of each account; scatter-gather: the sender's payees converging on
+        a common destination, or the receiver's payers fed by a common source; cycle: paths from the receiver back
+        to the sender (the alerted payment would close the loop); bipartite: other accounts paying several of the
+        sender's payees, or receiving from several of the receiver's payers.
+        """
+        since = cut - dt.timedelta(hours=hours)
+        win = "timestamp >= ? AND timestamp < ? AND self_transfer = 0"
+
+        def side(acct: str) -> dict[str, Any]:
+            i = self._rows(f"SELECT count(*) AS n, count(DISTINCT from_key) AS k, sum(amount_usd) AS usd FROM tx_in "
+                           f"WHERE to_key = ? AND {win}", [acct, since, cut])[0]  # fmt: skip
+            o = self._rows(f"SELECT count(*) AS n, count(DISTINCT to_key) AS k, sum(amount_usd) AS usd FROM tx_out "
+                           f"WHERE from_key = ? AND {win}", [acct, since, cut])[0]  # fmt: skip
+            return {"payments_in": int(i["n"]), "distinct_payers": int(i["k"]), "usd_in": _money(i["usd"]),
+                    "payments_out": int(o["n"]), "distinct_payees": int(o["k"]), "usd_out": _money(o["usd"])}  # fmt: skip  # noqa: E501
+
+        # scatter-gather seen from the scatter side: the sender's payees all pay one destination
+        converge = self._rows(
+            f"""WITH q AS (SELECT DISTINCT to_key AS k FROM tx_out WHERE from_key = ? AND {win})
+                SELECT o.to_key AS destination, count(DISTINCT o.from_key) AS intermediaries, sum(o.amount_usd) AS usd
+                FROM tx_out o JOIN q ON o.from_key = q.k
+                WHERE o.timestamp >= ? AND o.timestamp < ? AND o.self_transfer = 0 AND o.to_key <> ?
+                GROUP BY o.to_key HAVING count(DISTINCT o.from_key) >= 2
+                ORDER BY intermediaries DESC, usd DESC LIMIT 3""",
+            [sender, since, cut, since, cut, sender])  # fmt: skip
+        # scatter-gather seen from the gather side: the receiver's payers were all fed by one source
+        common = self._rows(
+            f"""WITH p AS (SELECT DISTINCT from_key AS k FROM tx_in WHERE to_key = ? AND {win})
+                SELECT i.from_key AS source, count(DISTINCT i.to_key) AS intermediaries, sum(i.amount_usd) AS usd
+                FROM tx_in i JOIN p ON i.to_key = p.k
+                WHERE i.timestamp >= ? AND i.timestamp < ? AND i.self_transfer = 0 AND i.from_key <> ?
+                GROUP BY i.from_key HAVING count(DISTINCT i.to_key) >= 2
+                ORDER BY intermediaries DESC, usd DESC LIMIT 3""",
+            [receiver, since, cut, since, cut, receiver])  # fmt: skip
+        # cycle: money already went from the receiver back to the sender (directly, or in 2 or 3 hops, in time order)
+        direct = self._rows(f"SELECT tx_id FROM tx_out WHERE from_key = ? AND to_key = ? AND {win} LIMIT 3",
+                            [receiver, sender, since, cut])  # fmt: skip
+        two = self._rows(
+            """SELECT a.tx_id AS t1, b.tx_id AS t2, a.to_key AS via FROM tx_out a
+               JOIN tx_out b ON b.from_key = a.to_key AND b.timestamp > a.timestamp
+               WHERE a.from_key = ? AND a.timestamp >= ? AND a.timestamp < ? AND a.self_transfer = 0
+                 AND a.to_key NOT IN (?, ?) AND b.to_key = ? AND b.timestamp < ?
+               LIMIT 3""",
+            [receiver, since, cut, sender, receiver, sender, cut])  # fmt: skip
+        three = self._rows(
+            """SELECT a.tx_id AS t1, b.tx_id AS t2, c.tx_id AS t3 FROM tx_out a
+               JOIN tx_out b ON b.from_key = a.to_key AND b.timestamp > a.timestamp
+               JOIN tx_in c ON c.from_key = b.to_key AND c.timestamp > b.timestamp
+               WHERE a.from_key = ? AND a.timestamp >= ? AND a.timestamp < ? AND a.self_transfer = 0
+                 AND a.to_key NOT IN (?, ?) AND b.to_key NOT IN (?, ?) AND b.timestamp < ?
+                 AND c.to_key = ? AND c.timestamp < ?
+               LIMIT 3""",
+            [receiver, since, cut, sender, receiver, sender, receiver, cut, sender, cut])  # fmt: skip
+        # bipartite: a group of senders paying a group of receivers
+        co_senders = self._rows(
+            f"""WITH q AS (SELECT DISTINCT to_key AS k FROM tx_out WHERE from_key = ? AND {win})
+                SELECT count(*) AS n FROM (SELECT i.from_key FROM tx_in i JOIN q ON i.to_key = q.k
+                  WHERE i.timestamp >= ? AND i.timestamp < ? AND i.self_transfer = 0 AND i.from_key NOT IN (?, ?)
+                  GROUP BY i.from_key HAVING count(DISTINCT i.to_key) >= 2)""",
+            [sender, since, cut, since, cut, sender, receiver])[0]["n"]  # fmt: skip
+        co_receivers = self._rows(
+            f"""WITH p AS (SELECT DISTINCT from_key AS k FROM tx_in WHERE to_key = ? AND {win})
+                SELECT count(*) AS n FROM (SELECT o.to_key FROM tx_out o JOIN p ON o.from_key = p.k
+                  WHERE o.timestamp >= ? AND o.timestamp < ? AND o.self_transfer = 0 AND o.to_key NOT IN (?, ?)
+                  GROUP BY o.to_key HAVING count(DISTINCT o.from_key) >= 2)""",
+            [receiver, since, cut, since, cut, receiver, sender])[0]["n"]  # fmt: skip
+        return {
+            "window_hours": hours, "sender": sender, "receiver": receiver,
+            "sender_flows": side(sender), "receiver_flows": side(receiver),
+            "sender_payees_converging_on": [{"destination": r["destination"], "intermediaries": int(r["intermediaries"]),  # noqa: E501
+                                             "usd": _money(r["usd"])} for r in converge],
+            "receiver_payers_fed_by": [{"source": r["source"], "intermediaries": int(r["intermediaries"]),
+                                        "usd": _money(r["usd"])} for r in common],
+            "paths_receiver_to_sender": {
+                "direct": {"count": len(direct), "example_tx_ids": [int(r["tx_id"]) for r in direct]},
+                "two_hops": [{"via": r["via"], "example_tx_ids": [int(r["t1"]), int(r["t2"])]} for r in two],
+                "three_hops": [{"example_tx_ids": [int(r["t1"]), int(r["t2"]), int(r["t3"])]} for r in three]},
+            "other_accounts_paying_2plus_of_sender_payees": int(co_senders),
+            "other_accounts_receiving_from_2plus_of_receiver_payers": int(co_receivers),
+        }  # fmt: skip
+
 
 def _tx(r: dict[str, Any]) -> dict[str, Any]:
     """One transaction as the model sees it: ids, time, parties, amounts, format (no internal columns)."""
