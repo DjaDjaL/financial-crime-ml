@@ -93,7 +93,34 @@ enough, and mention the passage ids you relied on in your indicators or limitati
 How to work:""",
 )
 assert "search_guidance" in SYSTEM_V2_RAG
-SYSTEMS = {"v1": SYSTEM_V1, "v2": SYSTEM_V2, "v2_rag": SYSTEM_V2_RAG}
+# Step 12 (learning to defer): tell the agent WHERE the detection model is reliable. Two additions to v2, each one
+# paragraph inserted before "How to work:", so any difference with v2 comes from the added information:
+# - PAST_CASES_PARAGRAPH: the find_past_cases tool (past alerts with known outcomes, fincrime.agent.past_cases);
+# - a model card (text built from the VALIDATION alerts by scripts/p2b_12a_defer_setup.py, knowledge/model_card/).
+PAST_CASES_PARAGRAPH = (
+    "Past alerts with known outcomes can be retrieved with find_past_cases: the earlier alerts most similar to this "
+    "one in the model's explanation space, and earlier alerts on the same accounts, each with its outcome (confirmed "
+    "suspicious or cleared). Call it once, early. The outcomes of similar alerts are a base rate for how often the "
+    "model is right on this kind of alert, not evidence about this case: weigh them with the flows you find. Earlier "
+    "confirmed alerts on the same accounts are relevant context: mention them in your report."
+)
+
+
+def build_system(base: str = SYSTEM_V2, past_cases: bool = False, model_card: str | None = None) -> str:
+    """v2 + the step-12 paragraphs (each inserted once, before 'How to work:')."""
+    out = base
+    if past_cases:
+        out = out.replace("How to work:", PAST_CASES_PARAGRAPH + "\n\nHow to work:", 1)
+    if model_card:
+        out = out.replace("How to work:", model_card.strip() + "\n\nHow to work:", 1)
+    assert out.count("How to work:") == 1
+    return out
+
+
+SYSTEM_V2_PAST = build_system(past_cases=True)
+assert "find_past_cases" in SYSTEM_V2_PAST
+SYSTEMS = {"v1": SYSTEM_V1, "v2": SYSTEM_V2, "v2_rag": SYSTEM_V2_RAG, "v2_past": SYSTEM_V2_PAST}
+# "v2_card" and "v2_card_past" are registered at run time by p2b_07b_agent_runs.py (the card is a data product)
 SYSTEM = SYSTEM_V1  # backward-compatible name
 
 

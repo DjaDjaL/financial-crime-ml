@@ -69,3 +69,15 @@ judge:  # step 10: LLM judge of the reports (src/fincrime/agent/judge.py, script
   seed: 7
   workers: 4
   max_cost_usd: 20
+
+defer:  # step 12: learning to defer (src/fincrime/agent/past_cases.py, scripts/p2b_12a_defer_setup.py, p2b_12b)
+  bank_file: past_cases_bank.parquet      # under data/interim/medium/agent/: validation alerts WITH outcomes
+  vectors_file: alert_vectors.parquet     # SHAP vectors of every alert (validation + test), no label
+  model_card: knowledge/model_card/lightgbm_model_card.md   # aggregates of the validation alerts only (versioned)
+  outcome_delay_hours: 24                 # an outcome is usable 24 h after the alert (optimistic: real reviews take
+                                          # days, confirmations weeks)
+  k_similar: 5                            # similar past alerts shown by the tool
+  k_rate: 10                              # neighbours for the "base rate of similar alerts" feature (12a)
+  band_edges: [0.0, 0.2, 0.4, 0.6, 0.8, 0.9, 1.0000001]   # probability bands of the model card
+  l2d_cases: 200                          # validation alerts at the real mix: where to trust the agent (12b)
+  l2d_seed: 44

@@ -10,6 +10,10 @@ history visible after the alert), --tag (label; default built from the options, 
 Step 11 option: --engine maker_checker (with --prompt v2 --modes agent): an investigator agent and a reviewer agent
 in a LangGraph graph (src/fincrime/agent/multi_agent.py); tag gets "_mc"; --reviewer-model to use another model for
 the reviewer (the cost estimate then uses the investigator's price for both).
+Step 12 options (learning to defer; after p2b_12a): --past-cases (the find_past_cases tool over the validation
+alerts with known outcomes; tag "_past"), --model-card (the model card of knowledge/model_card/ in the system prompt;
+tag "_card"); both need --prompt v2. --split l2d = 200 validation alerts at the real mix (drawn on first use), used
+to learn WHEN to trust the agent (p2b_12b), never to design prompts.
 Step 9 option: --rag (with --prompt v2: the agent gets the search_guidance tool over knowledge/aml; tag gets "_rag";
 needs --extra rag).
 Step 8 options: --engine langgraph (the same agent as a LangGraph graph; tag gets "_lg"), --trace (Langfuse traces
@@ -65,6 +69,19 @@ def ensure_test2(agent_dir, seed: int = 43, n: int = 60) -> None:
     pd.concat([cases, new], ignore_index=True).to_parquet(agent_dir / "cases.parquet", index=False)
 
 
+def ensure_l2d(agent_dir, n: int, seed: int) -> None:
+    """Add n validation alerts NOT already used, at the real mix (random, not stratified), as split 'l2d' (once):
+    step 12 learns on them when the agent's opinion should change the routing, before testing on test / test2."""
+    cases = pd.read_parquet(agent_dir / "cases.parquet")
+    if (cases["split"] == "l2d").any():
+        return
+    lab = pd.read_parquet(agent_dir / "labels.parquet")
+    pool = lab.loc[lab["alert_id"].str.startswith("V-") & ~lab["alert_id"].isin(cases["alert_id"]), "alert_id"]
+    ids = np.random.default_rng(seed).choice(pool.to_numpy(), n, replace=False)
+    pd.concat([cases, pd.DataFrame({"alert_id": ids, "split": "l2d"})], ignore_index=True).to_parquet(
+        agent_dir / "cases.parquet", index=False)
+
+
 def dry_script(messages):
     """Fake model for --dry-run: one profile call, then a report citing the alert transaction."""
     first = messages[0]["content"]
@@ -80,7 +97,7 @@ def dry_script(messages):
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", default="test", choices=["test", "dev", "test2"],
+    ap.add_argument("--split", default="test", choices=["test", "dev", "test2", "l2d"],
                     help="test2 = 60 FRESH test alerts (30 / 30), drawn on first use, never used to design prompts")
     ap.add_argument("--models", nargs="*")
     ap.add_argument("--modes", nargs="*", default=["single", "agent"])
@@ -95,6 +112,8 @@ def main() -> None:
                     help="step 8: our own loop (harness) or the same agent as a LangGraph graph")
     ap.add_argument("--trace", action="store_true", help="step 8: send traces and scores to Langfuse")
     ap.add_argument("--rag", action="store_true", help="step 9: search_guidance tool (prompt v2_rag)")
+    ap.add_argument("--past-cases", action="store_true", help="step 12: find_past_cases tool (prompt v2_past)")
+    ap.add_argument("--model-card", action="store_true", help="step 12: model card in the system prompt (v2_card)")
     ap.add_argument("--reviewer-model", help="step 11: model of the reviewer agent (default: same as investigator)")
     args = ap.parse_args()
 
@@ -110,7 +129,18 @@ def main() -> None:
         if args.prompt != "v2":
             raise SystemExit("--rag is defined on top of prompt v2: add --prompt v2")
         tag += "_rag"
+    if args.past_cases or args.model_card:  # step 12: v2 + past alerts and / or the model card
+        if args.prompt != "v2" or args.rag or args.engine == "maker_checker":
+            raise SystemExit("--past-cases / --model-card are defined on top of prompt v2, without --rag or maker_checker")  # noqa: E501
+        tag += ("_card" if args.model_card else "") + ("_past" if args.past_cases else "")
     acfg["prompt_version"], acfg["tag"] = ("v2_rag" if args.rag else args.prompt), tag
+    if args.past_cases or args.model_card:
+        from fincrime.agent import prompts
+
+        card = repo_path(cfg["defer"]["model_card"]).read_text(encoding="utf-8") if args.model_card else None
+        version = "v2" + ("_card" if args.model_card else "") + ("_past" if args.past_cases else "")
+        prompts.SYSTEMS[version] = prompts.build_system(past_cases=args.past_cases, model_card=card)
+        acfg["prompt_version"] = version
     interim = repo_path(load_yaml("configs/paths.yaml")["ibm_aml_medium"]["interim"])
     agent_dir = interim / "agent"
     db = agent_dir / cfg["case_store"]["file"]
@@ -121,6 +151,8 @@ def main() -> None:
     rep.section("1. Cases, models, modes, budget")
     if args.split == "test2":
         ensure_test2(agent_dir)
+    if args.split == "l2d":
+        ensure_l2d(agent_dir, cfg["defer"]["l2d_cases"], cfg["defer"]["l2d_seed"])
     cases = pd.read_parquet(agent_dir / "cases.parquet")
     ids = cases.loc[cases["split"] == args.split, "alert_id"].tolist()[: args.n]
     models = args.models or acfg["models"]
@@ -146,6 +178,14 @@ def main() -> None:
         rc = cfg["rag"]
         retriever = Retriever(load_chunks(repo_path(rc["folder"])), rc["embed_model"], rc["rerank_model"],
                               rc["candidates"], rc["device"])  # fmt: skip
+    bank = None
+    if args.past_cases:  # read-only numpy arrays, shared by the threads
+        from fincrime.agent.past_cases import PastCaseBank
+
+        d = cfg["defer"]
+        bank = PastCaseBank(pd.read_parquet(agent_dir / d["bank_file"]), pd.read_parquet(agent_dir / d["vectors_file"]),
+                            d["outcome_delay_hours"], d["k_similar"])  # fmt: skip
+        rep.log(f"past-case bank: {len(bank.bank):,} validation alerts, outcome delay {d['outcome_delay_hours']} h")
     tracer = make_tracer(args.trace and not args.dry_run)
     if args.engine == "maker_checker":  # step 11: investigator + reviewer agents (agent mode, prompt v2)
         if args.prompt != "v2" or any(m != "agent" for m in args.modes):
@@ -178,7 +218,7 @@ def main() -> None:
         if not hasattr(local, "store"):
             local.store = CaseStore(db)
         box = ToolBox(local.store, alert_id, acfg["show_model_score"], acfg["list_limit"], lookahead, retriever,
-                      cfg.get("rag", {}).get("level", "rerank"), cfg.get("rag", {}).get("top_k", 3))  # fmt: skip
+                      cfg.get("rag", {}).get("level", "rerank"), cfg.get("rag", {}).get("top_k", 3), bank)  # fmt: skip
         r = engine(llm, model, box, mode, acfg, tracer).to_dict()
         err = r["error"] or ""
         if any(k in err for k in ("AuthenticationError", "PermissionDeniedError", "credit balance")):

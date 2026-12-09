@@ -140,6 +140,19 @@ RAG_TOOL = {
     "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"],
                      "additionalProperties": False},  # fmt: skip
 }
+PAST_CASES_TOOL = {  # step 12: case-based memory of past alerts with known outcomes (fincrime.agent.past_cases)
+    "name": "find_past_cases",
+    "description": (
+        "Look up earlier alerts whose outcome is known (confirmed suspicious or cleared, with the typology when "
+        "confirmed): (1) the k past alerts most similar to this one in the detection model's explanation space, "
+        "i.e. alerts the model raised for the same reasons with similar strength, and (2) past alerts on the same "
+        "sender or receiver. Only outcomes known before the alert time are shown. Use it once, early, as a base rate "
+        "and as context; past alerts are not evidence about this case and cannot be cited as evidence tx_ids. "
+        "k: number of similar alerts, 1 to 10 (default 5)."
+    ),
+    "input_schema": {"type": "object", "properties": {"k": {"type": "integer", "description": "1 to 10"}},
+                     "required": [], "additionalProperties": False},  # fmt: skip
+}
 
 
 def assert_no_label_keys(obj: Any, path: str = "") -> None:
@@ -176,7 +189,7 @@ class ToolBox:
 
     def __init__(self, store: CaseStore, alert_id: str, show_model_score: bool = True, list_limit: int = 25,
                  lookahead_hours: float = 0.0, retriever: Any = None, rag_level: str = "rerank",
-                 rag_k: int = 3) -> None:  # fmt: skip
+                 rag_k: int = 3, past_cases: Any = None) -> None:  # fmt: skip
         alert = store.alert(alert_id)
         if alert is None:
             raise KeyError(f"unknown alert {alert_id}")
@@ -187,6 +200,7 @@ class ToolBox:
         self.seen_ids: set[int] = set()
         self.retriever, self.rag_level, self.rag_k = retriever, rag_level, rag_k  # step 9 (None = no RAG tool)
         self.guidance_seen: list[str] = []
+        self.past_cases = past_cases  # step 12 (None = no find_past_cases tool)
         self.calls: list[dict[str, Any]] = []
 
     # ---------------------------------------------------------------------------------------------- dispatch
@@ -214,6 +228,10 @@ class ToolBox:
                 hits = self.retriever.search(q, self.rag_k, self.rag_level)
                 self.guidance_seen += [h.id for h in hits]
                 out = {"query": q, "passages": [{"id": h.id, "title": h.title, "text": h.text} for h in hits]}
+            elif name == "find_past_cases" and self.past_cases is not None:
+                a = self.alert
+                out = self.past_cases.lookup(self.alert_id, a["timestamp"], a["from_key"], a["to_key"],
+                                             _clamp(args.get("k", 5), 1, 10))  # fmt: skip
             elif name == "trace_funds_upstream":
                 out = self.store.upstream(self._account(args, "account"), self.cut,
                                           _clamp(args.get("hours", 72), 1, 168), min(10, self.list_limit))  # fmt: skip

@@ -1,0 +1,35 @@
+
+=== 1. Cases, models, modes, budget =======================================
+past-case bank: 4,690 validation alerts, outcome delay 24 h
+split l2d: 200 cases; models ['claude-sonnet-5-5']; modes ['agent']; 4 threads; budget 25 USD (estimate at list prices)
+tag v2_card_past: prompt v2, model score shown True, lookahead 0 h, engine harness, Langfuse tracing False
+
+=== 2. Runs ===============================================================
+claude-sonnet-5-5 / agent: 200 runs in 763 s, status {'ok': 200}; spent so far 9.19 USD -> l2d_claude-sonnet-5-5_agent_v2_card_past.jsonl
+
+=== 3. Evaluation against the truth =======================================
+decision quality (escalate vs truth; real mix = 59 % laundering among alerts):
+            model               mode  cases  valid_reports  accuracy  acc_ci_low  acc_ci_high  precision  recall    f1  precision_at_real_mix  auc_confidence  typology_hit_on_patterns
+claude-sonnet-5-5              agent    200          1.000     0.815       0.755        0.863      0.917   0.842 0.878                  0.810           0.875                     0.241
+LightGBM (step 6) probability >= 0.5    200          1.000     0.845       0.788        0.889      0.921   0.880 0.900                  0.816           0.895                       NaN
+reliability and cost (per case):
+            model  mode  rejected_per_case  invented_citation_cases  tool_calls  llm_calls  input_tokens  output_tokens  cost_usd_per_case  seconds_per_case
+claude-sonnet-5-5 agent              0.005                    1.000       6.920      3.365    11,696.920      1,926.900              0.046            15.060
+
+=== 4. Example reports ====================================================
+--- escalated, truly laundering: V-146029492726 (claude-sonnet-5-5, agent), truth 1, pattern GATHER-SCATTER
+recommendation escalate (confidence 0.78), typology FAN-IN
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'find_past_cases', 'trace_funds_upstream', 'list_transactions']
+indicators: Receiver first seen 2022-09-10, which is young relative to the start of the data | Receiver received 7 ACH payments from 7 distinct, all new payers in about 3 days (33.1k USD), and the alerted payment would be an 8th payer | Amounts vary widely (262 to 19,383 USD), with a first-time relationship for every payer | Sender's first payment to the receiver is a new pair, in ACH | Past alerts with the same model reasons were 5/5 confirmed suspicious, mostly FAN-IN
+summary: The receiver 110200|8062E7190 is a partnership first seen on 2022-09-10. Since then it has received only ACH payments from 7 distinct accounts, all first-time relationships, totalling about 33.1k USD. It has sent nothing so far. The alerted payment (2,405.20 USD, 2022-09-13 18:30) from 143234|812CCBC30 adds an 8th new payer. This is consistent with a fan-in collection stage. The sender is a high-volume account that sends large amounts to a few counterparties, mostly 242300|8130F7990, and the alerted payment goes to a new receiver outside that pattern. Calibrated model probability is 0.83. The most similar past alerts were all confirmed suspicious, but they are base-rate context only. The flow indicator is the fan-in to a young receiver. Escalate for review of where the collected funds go next.
+--- closed, not laundering: V-171798756278 (claude-sonnet-5-5, agent), truth 0, pattern nan
+recommendation close (confidence 0.25), typology NONE
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'find_past_cases', 'list_transactions']
+indicators: First-time sender-receiver pair (model reason, weak) | ACH format (simulator artefact) | Sender's first outgoing payment since the start of the data | No fan-in/fan-out, no pass-through of similar amounts, no return flow found
+summary: The alert is a 6,315.73 USD ACH payment on 2022-09-13 from a corporate account to a sole-proprietorship account, with no earlier relationship between them. The sender has received money from only 3 counterparties. Most of it is a recurring daily cheque of 25,072.52 USD from a single counterparty, a stable, regular pattern. The sender has no earlier outgoing payments, so no burst of payouts or fan-out exists. The alerted amount is much smaller than the inflows and does not match them in size, so there is no clear pass-through. The receiver first appears on 2022-09-04 with a single 71.75 USD credit-card receipt. It has no outgoing activity, so there is no onward layering. I found no fan-in, gather-scatter, cycle or burst of similar amounts. The model's reasons (new pair, ACH, amount) are weak on their own. The model probability of 0.459 sits in a band with about 50% laundering. Of the five similar past alerts, 2 were confirmed and 3 cleared, and there were no earlier alerts on these accounts. Nothing concrete supports escalation.
+--- wrong decision: V-85899752134 (claude-sonnet-5-5, agent), truth 1, pattern FAN-IN
+recommendation close (confidence 0.35), typology NONE
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'find_past_cases', 'get_pair_history', 'list_transactions']
+indicators: First-time pair, ACH, ~11.9k USD (model reasons only) | Sender's inflows come from a single counterparty in a regular repeating pattern (480.79 + 2,515.05 almost daily) | Inflows (~27k in 28d) do not match the outflow amounts or timing; no pass-through of similar amounts within 48h | Receiver has no inbound history, a single outgoing payment on 2022-09-01 (history unknown, first seen at data start)
+summary: The sender (Partnership, first seen 2022-09-01, so history is unknown) pays 79,400.61 Yuan (~11.9k USD) by ACH to a Sole Proprietorship it has never paid before. The sender receives only from one counterparty, in a steady repeating pattern of two payments of 480.79 and 2,515.05 USD, and sends to a few counterparties. There is no fan-in from many or young sources and no matching pass-through of the alerted amount within 48 hours. The receiver has no inbound payments and no recent activity. The most similar past alerts were all confirmed suspicious, but those cases share only the model's reasons (new pair, ACH, amount), which are weak evidence by themselves. I found no concrete flow indicator beyond them, so I recommend closing, with moderate uncertainty given the 0.83 probability band.
+run time: 774 s; estimated spend 9.19 USD

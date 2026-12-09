@@ -1,0 +1,34 @@
+
+=== 1. Cases, models, modes, budget =======================================
+split l2d: 200 cases; models ['claude-sonnet-5-5']; modes ['agent']; 4 threads; budget 25 USD (estimate at list prices)
+tag v2: prompt v2, model score shown True, lookahead 0 h, engine harness, Langfuse tracing False
+
+=== 2. Runs ===============================================================
+claude-sonnet-5-5 / agent: 200 runs in 771 s, status {'ok': 200}; spent so far 8.54 USD -> l2d_claude-sonnet-5-5_agent_v2.jsonl
+
+=== 3. Evaluation against the truth =======================================
+decision quality (escalate vs truth; real mix = 59 % laundering among alerts):
+            model               mode  cases  valid_reports  accuracy  acc_ci_low  acc_ci_high  precision  recall    f1  precision_at_real_mix  auc_confidence  typology_hit_on_patterns
+claude-sonnet-5-5              agent    200          1.000     0.695       0.628        0.755      0.894   0.696 0.783                  0.765           0.755                     0.139
+LightGBM (step 6) probability >= 0.5    200          1.000     0.845       0.788        0.889      0.921   0.880 0.900                  0.816           0.895                       NaN
+reliability and cost (per case):
+            model  mode  rejected_per_case  invented_citation_cases  tool_calls  llm_calls  input_tokens  output_tokens  cost_usd_per_case  seconds_per_case
+claude-sonnet-5-5 agent              0.010                    2.000       6.435      3.500    10,573.930      1,905.055              0.043            15.279
+
+=== 4. Example reports ====================================================
+--- escalated, truly laundering: V-180389399979 (claude-sonnet-5-5, agent), truth 1, pattern CYCLE
+recommendation escalate (confidence 0.72), typology RANDOM
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'trace_funds_upstream', 'list_transactions', 'list_transactions', 'get_pair_history', 'get_account_profile']
+indicators: Exact-amount pass-through: 791.46 USD received by the sender on 2022-09-12 10:35 and sent on 2022-09-13 12:34 (about 26h) | Sender first appears 2022-09-12, so it is a young account, and it has no other activity | Upstream payer 1226|800405DF0 received exactly 791.46 USD 45 minutes before forwarding it, which suggests a multi-hop chain of identical amounts | First-time relationship between sender and receiver | Receiver 519|800375110 only sends (36 payments, about 368k USD in 28 days) and has no inbound funding apart from this alert, with repeated identical-amount payments to a single counterparty
+summary: Sender 741|80052D330 (Partnership) first appears on 2022-09-12 and received 872.50 USD in two ACH payments from 1226|800405DF0. The larger one, 791.46 USD, was forwarded unchanged on 2022-09-13 12:34 to 519|800375110. The payer had itself received exactly 791.46 USD 45 minutes before passing it on. This looks like fast pass-through of an identical amount along a chain of accounts, which is consistent with a RANDOM-type hop pattern. The receiver is a heavy sender with no inbound funding and repeated identical-amount payments to one counterparty. The amount is small and the sender has few counterparties, so the evidence is moderate. A senior review of the wider chain is warranted.
+--- closed, not laundering: V-171798756278 (claude-sonnet-5-5, agent), truth 0, pattern nan
+recommendation close (confidence 0.2), typology NONE
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'trace_funds_upstream', 'list_transactions']
+indicators: First-time pair, ACH, about 6.3k USD (model reasons only, weak) | Sender's first outgoing payment in the data; no outgoing burst | Inflows are 14 identical cheques of 25,072.52 USD from one payer, roughly daily and regular; this looks like a recurring relationship, not collection from many sources | Alerted amount is much smaller than inflows and does not match them, so no pass-through pattern | Receiver first seen 2022-09-04 with one small card receipt; it has no other activity, so not clearly young and nothing onward
+summary: The sender is a corporation whose history is unknown before 2022-09-01. It has received about 368k USD, mostly as near-daily identical cheques from one payer. The alerted 6.3k USD ACH payment to a sole proprietorship is its first outgoing payment. The receiver has no outgoing activity and only one tiny prior receipt. Funds were not collected from many or young accounts. No pass-through with matching amounts or timing, no return flow and no burst of similar payments were found. The only flags are the model's own reasons: new pair, ACH and amount.
+--- wrong decision: V-188979513628 (claude-sonnet-5-5, agent), truth 1, pattern FAN-IN
+recommendation close (confidence 0.3), typology NONE
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'trace_funds_upstream', 'list_transactions', 'trace_funds_upstream', 'list_transactions', 'list_transactions', 'list_transactions']
+indicators: First-time pair, ACH, 13.7k USD (model reasons only, weak) | Receiver got several 11-19k first-time payments in 72h from 4 payers (mild fan-in, but payers are not young and amounts are modest) | No onward movement of funds from receiver (no payments >5k in 3 days) | Sender is a high-volume account with a stable set of 9 counterparties and mixed formats; no new counterparties in 72h
+summary: Sender 11304|800AF1580 (sole proprietorship) is a high-volume account (169 payments sent since 2022-09-01 to 9 counterparties, mixed formats) and paid 13,657 USD by ACH to corporation 718|800569E30 for the first time. The sender's funding is small relative to its outflows and its history is unknown (first seen on the first day of data), so it is not a young account. The receiver collected about 8.65M USD in 7 days, mostly one 8.55M payment on 9/9, and several 11-19k first-time payments in the last 72h, but it sent no payment above 5k in the last 3 days and I found no pass-through, no return flow to the sender and no young-account funding. The alert rests on the model's new-pair, ACH and amount reasons, which carry little weight here. I found no concrete flow indicator, so I recommend closing.
+run time: 784 s; estimated spend 8.54 USD

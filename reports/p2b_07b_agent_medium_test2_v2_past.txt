@@ -1,0 +1,35 @@
+
+=== 1. Cases, models, modes, budget =======================================
+past-case bank: 4,690 validation alerts, outcome delay 24 h
+split test2: 60 cases; models ['claude-sonnet-5-5']; modes ['agent']; 4 threads; budget 25 USD (estimate at list prices)
+tag v2_past: prompt v2, model score shown True, lookahead 0 h, engine harness, Langfuse tracing False
+
+=== 2. Runs ===============================================================
+claude-sonnet-5-5 / agent: 60 runs in 253 s, status {'ok': 60}; spent so far 2.95 USD -> test2_claude-sonnet-5-5_agent_v2_past.jsonl
+
+=== 3. Evaluation against the truth =======================================
+decision quality (escalate vs truth; real mix = 59 % laundering among alerts):
+            model               mode  cases  valid_reports  accuracy  acc_ci_low  acc_ci_high  precision  recall    f1  precision_at_real_mix  auc_confidence  typology_hit_on_patterns
+claude-sonnet-5-5              agent     60          1.000     0.700       0.575        0.801      0.688   0.733 0.710                  0.761           0.873                     0.300
+LightGBM (step 6) probability >= 0.5     60          1.000     0.867       0.758        0.931      0.867   0.867 0.867                  0.904           0.955                       NaN
+reliability and cost (per case):
+            model  mode  rejected_per_case  invented_citation_cases  tool_calls  llm_calls  input_tokens  output_tokens  cost_usd_per_case  seconds_per_case
+claude-sonnet-5-5 agent              0.000                    0.000       7.317      3.450    13,188.333      2,026.400              0.049            16.407
+
+=== 4. Example reports ====================================================
+--- escalated, truly laundering: T-154618992759 (claude-sonnet-5-5, agent), truth 1, pattern GATHER-SCATTER
+recommendation escalate (confidence 0.9), typology GATHER-SCATTER
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'find_past_cases', 'trace_funds_upstream', 'list_transactions']
+indicators: Sender collected about $259k from 12 distinct payers in 7 days (mostly ACH), including a $165k payment on 2022-09-11 | Sender then paid out to 4 distinct, new counterparties from 2022-09-11 onward, plus the alerted payment, which makes a fan-out | Sender had no sent history before 2022-09-11, while inflows were large | Alerted payment is a first-time pair with no earlier relationship | Past alerts on the sender, both as receiver and as sender, were all confirmed suspicious as GATHER-SCATTER (5 of 5) | Several payments from the sender share a similar size band of $5.7k–$16k | A payment from the sender to itself (tx 188978993551) appears at the same time and for the same amount as the payment to 27753|80C4F3530, a possible split or duplicate
+summary: Partnership 13146|8093F0380 first appeared on 2022-09-02. From 09-08 to 09-12 it received about $259k from 12 distinct counterparties, mostly ACH, including a $165k payment. From 09-11 it began sending funds on to new counterparties only: 4 distinct payees in 3 days, with amounts of $2.4k to $16k, and the alerted $7.2k payment to 35364|80D75C770 on 09-14, also a first-time pair. This matches a gather-scatter pattern (collect from many, then pay out to many). Earlier alerts on this account's inflows and outflows were all confirmed GATHER-SCATTER. The receiver 35364|80D75C770 is a low-volume account that mostly receives small cash and cheque payments, and it has no strong history to explain a $7k ACH payment. Escalation is recommended.
+--- closed, not laundering: T-197568514685 (claude-sonnet-5-5, agent), truth 0, pattern nan
+recommendation close (confidence 0.2), typology NONE
+tools: ['get_alert', 'get_account_profile', 'get_account_profile', 'find_past_cases', 'list_transactions']
+indicators: First-time sender-receiver pair (model reason only) | Small amount (USD 1,731) against sender's inflows of about USD 15.8M | Sender's inflows come from a single counterparty in a repeated, fixed-amount pattern | Outflows are about 1% of inflows, so there is no pass-through | Receiver first appears 2022-09-11 with only a USD 21.64 inflow and no outflows, so no onward movement
+summary: The alerted payment is USD 1,731 (182,470 Yen) by ACH from corporation 249185|814D8D920 to partnership 153727|814D8D880, a new pair. The sender's activity is mechanical. It receives large fixed-amount payments (about USD 340k a day) from one payer, 51213|814586F90, and pays fixed small amounts to one other counterparty, 253109|82E8BB3F0. The alerted payment is the first to a third account. There is no fan-in or fan-out, no pass-through of similar amounts within 48 hours, and no return of funds to the sender. The receiver first appears on 2022-09-11 with a single USD 21.64 inflow and no outflows. Of five similar past alerts, two were confirmed suspicious and three were cleared. There are no earlier alerts on these accounts. Only the model's reasons (new pair, ACH) support the alert, and these have little evidential weight. The sender's large inflows are unexplained, but they follow a stable, repeated pattern rather than collection from many or young sources.
+--- wrong decision: T-34360014460 (claude-sonnet-5-5, agent), truth 1, pattern FAN-OUT
+recommendation close (confidence 0.4), typology NONE
+tools: ['get_alert', 'find_past_cases', 'get_account_profile', 'get_account_profile', 'trace_funds_upstream', 'list_transactions', 'get_account_profile']
+indicators: First-time pair carrying about 16.3k USD (model reasons only) | Second large ACH payment (about 10.0k then 16.3k) to a different new receiver within about 6 hours | Sender's recorded inflows are tiny (about 800 USD in total), so there is no visible collection or pass-through that funds the outflows | No fan-in, no young accounts and no return flow found
+summary: The sender is a Partnership first seen on 2022-09-02, so its history is unknown. It paid 16,264.68 USD (Yen) by ACH to a Sole Proprietorship receiver that it had never paid before. The receiver was first seen on 2022-09-02, has only small credit-card and reinvestment inflows (490 USD in total) and has sent nothing. In the last 72 hours the sender received only two small credit-card payments (247 USD and 42 USD) from payers with no funders of their own. About 6 hours before the alert it sent 10,037.71 USD to another new receiver. I found no collection from many or young accounts, no money received and passed on in similar amounts, no return flow, and no burst to many receivers. The only flags are the model's own (new pair, ACH, amount), which carry little weight here. Similar past alerts were mostly confirmed suspicious (4 of 5), which raises the uncertainty a little. Without a concrete flow indicator I recommend closing, with low-moderate residual risk of a fan-out starting.
+run time: 266 s; estimated spend 2.95 USD

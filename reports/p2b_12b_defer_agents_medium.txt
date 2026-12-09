@@ -1,0 +1,44 @@
+runs found (claude-sonnet-5-5, agent): dev/v2: 20, l2d/v2: 200, l2d/v2_card: 200, l2d/v2_card_past: 200, l2d/v2_past: 200, test/v2: 60, test/v2_card: 60, test/v2_card_past: 60, test/v2_past: 60, test2/v2: 60, test2/v2_card: 60, test2/v2_card_past: 60, test2/v2_past: 60
+
+=== 1. Variants on the same test cases (test + test2) =====================
+120 cases with a valid report in every variant present (['v2', 'v2_card', 'v2_past', 'v2_card_past'])
+        variant   n  accuracy  recall  specificity  real_mix_acc  auc_conf  brier  corr_conf_prob  right_only_this  right_only_v2  mcnemar_p_vs_v2  tools_per_case  share_calling_past
+             v2 120     0.717   0.683        0.750         0.711     0.804  0.190           0.614            0.000          0.000            1.000           6.492               0.000
+        v2_card 120     0.783   0.733        0.833         0.774     0.888  0.145           0.812           12.000          4.000            0.077           6.342               0.000
+        v2_past 120     0.733   0.750        0.717         0.736     0.870  0.156           0.669            7.000          5.000            0.774           7.233               1.000
+   v2_card_past 120     0.808   0.800        0.817         0.807     0.914  0.127           0.790           14.000          3.000            0.013           6.867               1.000
+LightGBM >= 0.5 120     0.850   0.850        0.850         0.850     0.944  0.102             NaN              NaN            NaN              NaN             NaN                 NaN
+reference noise (07d): two identical v2 runs change 4 verdicts out of 60
+
+=== 2. Does the agent add information? Leave-one-out logistic on the same cases 
+     variant                    baseline  auc_baseline  auc_with_agent   gain  lr_test_p
+          v2                 probability         0.932           0.934  0.002      0.396
+          v2 probability + past outcomes         0.940           0.940 -0.000      0.868
+     v2_card                 probability         0.932           0.937  0.004      0.233
+     v2_card probability + past outcomes         0.940           0.940  0.000      0.628
+     v2_past                 probability         0.932           0.940  0.008      0.036
+     v2_past probability + past outcomes         0.940           0.939 -0.001      0.986
+v2_card_past                 probability         0.932           0.939  0.007      0.012
+v2_card_past probability + past outcomes         0.940           0.940  0.000      0.479
+reading: for v2_past the fair baseline is 'probability + past outcomes': the agent saw the same memory, so it adds something only if it beats a logistic regression that had it too
+
+=== 3. Learning to defer with the agent as a cheap expert (learned on l2d, tested on test + test2) 
+costs: wrong closure 10.0, wrong escalation 1.0, human 0.5; the agent's own cost (a few cents vs tens of dollars for a review) is neglected
+v2: router fitted on 200 l2d alerts (79% laundering): coef logit(prob) +0.92, agent confidence +0.45
+v2_card: router fitted on 200 l2d alerts (79% laundering): coef logit(prob) +0.91, agent confidence +0.47
+v2_past: router fitted on 200 l2d alerts (79% laundering): coef logit(prob) +0.87, agent confidence +1.20
+v2_card_past: router fitted on 200 l2d alerts (79% laundering): coef logit(prob) +0.84, agent confidence +1.35
+     variant                                                 router  to_human  auto_accuracy  cost_per_alert
+           -                     Chow on the calibrated probability     0.436          0.891           0.279
+           - Chow on the 12a second stage (past outcomes, no agent)     0.414          0.907           0.261
+           -                  everything automatic, LightGBM >= 0.5     0.000          0.850           0.948
+          v2                   everything automatic, agent decision     0.000          0.711           1.974
+          v2               Chow on q(probability, agent confidence)     0.420          0.883           0.278
+     v2_card                   everything automatic, agent decision     0.000          0.774           1.644
+     v2_card               Chow on q(probability, agent confidence)     0.429          0.881           0.283
+     v2_past                   everything automatic, agent decision     0.000          0.736           1.593
+     v2_past               Chow on q(probability, agent confidence)     0.410          0.885           0.273
+v2_card_past                   everything automatic, agent decision     0.000          0.807           1.257
+v2_card_past               Chow on q(probability, agent confidence)     0.383          0.878           0.267
+reading: weighted to the real mix (59 % laundering). If the agent's confidence carries information the probability lacks, the router that uses it sends fewer cases to humans or makes fewer costly mistakes
+run time: 10 s

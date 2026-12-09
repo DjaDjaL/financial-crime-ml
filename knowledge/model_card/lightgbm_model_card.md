@@ -1,0 +1,21 @@
+MODEL CARD of the detection model (LightGBM), measured on 4,690 earlier alerts (validation period 2022-09-11 to 2022-09-13) whose outcome is known; none of your cases is among them.
+- The overall share of laundering among alerts moves with the period (79% in this sample) because the mix of probabilities moves; the share WITHIN a probability band is what stays stable:
+- Calibration (the model's probability vs the observed share of laundering among those alerts):
+  - probability 0.20-0.40: 34% laundering (501 alerts)
+  - probability 0.40-0.60: 50% laundering (782 alerts)
+  - probability 0.60-0.80: 72% laundering (658 alerts)
+  - probability 0.80-0.90: 83% laundering (176 alerts)
+  - probability 0.90-1.00: 98% laundering (2,573 alerts)
+- Typologies: share of laundering payments of each typology that the model alerts on (recall at the alert cut-off). Low recall means the model sees only part of such patterns: an alert can be one leg of a larger pattern, which only the flows show.
+  - no documented pattern: 1% (2,177 payments)
+  - STACK: 78% (651 payments)
+  - BIPARTITE: 78% (448 payments)
+  - RANDOM: 86% (325 payments)
+  - CYCLE: 87% (400 payments)
+  - FAN-IN: 89% (413 payments)
+  - GATHER-SCATTER: 90% (795 payments)
+  - FAN-OUT: 90% (404 payments)
+  - SCATTER-GATHER: 92% (807 payments)
+- Reasons about as frequent among FALSE alerts as among true ones (weak evidence on their own): payment_format (100% of true vs 100% of false alerts), pair_cnt_before (94% of true vs 97% of false alerts), new_pair (90% of true vs 93% of false alerts), pair_cnt_168h (83% of true vs 89% of false alerts), log_amount_usd (82% of true vs 82% of false alerts)
+- Reasons much more frequent among true alerts: out_new_receivers (10% vs 1%)
+Use these numbers as base rates: start from the observed share of the alert's probability band, and move away from it only as far as the concrete evidence you found justifies.

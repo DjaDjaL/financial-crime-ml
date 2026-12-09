@@ -1,0 +1,103 @@
+
+=== 1. SHAP vectors of all alerts, and the past-case bank (validation alerts with outcomes) 
+test: 6,883 alerts, 2022-09-14 00:00 to 2022-09-16 23:59, laundering 59.1%
+valid: 4,690 alerts, 2022-09-11 00:00 to 2022-09-13 23:58, laundering 78.9%
+59 SHAP columns per alert (log-odds contribution of each feature)
+the bank holds outcomes of VALIDATION alerts only; test alerts only query it (their labels are never read before section 3's evaluation)
+
+=== 2. The model card (validation only), and whether it transfers to test =
+test: share of laundering by probability band
+     band  alerts  mean_probability  share_laundering
+0.00-0.20    1624             0.119             0.120
+0.20-0.40    1167             0.298             0.325
+0.40-0.60     657             0.497             0.492
+0.60-0.80     600             0.724             0.720
+0.80-0.90     185             0.828             0.886
+0.90-1.00    2650             0.980             0.973
+valid: share of laundering by probability band
+     band  alerts  mean_probability  share_laundering
+0.20-0.40     501             0.345             0.339
+0.40-0.60     782             0.499             0.499
+0.60-0.80     658             0.720             0.720
+0.80-0.90     176             0.830             0.830
+0.90-1.00    2573             0.979             0.979
+caution: the isotonic calibrator of step 6 was fitted on the validation block, so validation bands are calibrated by construction; the test table is the honest check
+validation: 6,420 laundering payments; share alerted per typology (recall at the cut-off):
+             typology  laundering_payments  share_alerted
+no documented pattern                 2177          0.011
+                STACK                  651          0.783
+            BIPARTITE                  448          0.783
+               RANDOM                  325          0.862
+                CYCLE                  400          0.868
+               FAN-IN                  413          0.893
+       GATHER-SCATTER                  795          0.901
+              FAN-OUT                  404          0.901
+       SCATTER-GATHER                  807          0.917
+reasons among the top 5, true vs false validation alerts:
+             feature  share_in_true_alerts  share_in_false_alerts  ratio_true_false
+      payment_format                 1.000                  1.000             1.000
+     pair_cnt_before                 0.941                  0.975             0.965
+            new_pair                 0.900                  0.933             0.964
+       pair_cnt_168h                 0.832                  0.891             0.934
+      log_amount_usd                 0.823                  0.822             1.001
+r_secs_since_last_in                 0.121                  0.099             1.226
+    reciprocal_count                 0.106                  0.136             0.777
+   out_new_receivers                 0.102                  0.007            14.410
+     rule_reciprocal                 0.089                  0.065             1.371
+model card written to knowledge/model_card/lightgbm_model_card.md (306 words):
+MODEL CARD of the detection model (LightGBM), measured on 4,690 earlier alerts (validation period 2022-09-11 to 2022-09-13) whose outcome is known; none of your cases is among them.
+- The overall share of laundering among alerts moves with the period (79% in this sample) because the mix of probabilities moves; the share WITHIN a probability band is what stays stable:
+- Calibration (the model's probability vs the observed share of laundering among those alerts):
+  - probability 0.20-0.40: 34% laundering (501 alerts)
+  - probability 0.40-0.60: 50% laundering (782 alerts)
+  - probability 0.60-0.80: 72% laundering (658 alerts)
+  - probability 0.80-0.90: 83% laundering (176 alerts)
+  - probability 0.90-1.00: 98% laundering (2,573 alerts)
+- Typologies: share of laundering payments of each typology that the model alerts on (recall at the alert cut-off). Low recall means the model sees only part of such patterns: an alert can be one leg of a larger pattern, which only the flows show.
+  - no documented pattern: 1% (2,177 payments)
+  - STACK: 78% (651 payments)
+  - BIPARTITE: 78% (448 payments)
+  - RANDOM: 86% (325 payments)
+  - CYCLE: 87% (400 payments)
+  - FAN-IN: 89% (413 payments)
+  - GATHER-SCATTER: 90% (795 payments)
+  - FAN-OUT: 90% (404 payments)
+  - SCATTER-GATHER: 92% (807 payments)
+- Reasons about as frequent among FALSE alerts as among true ones (weak evidence on their own): payment_format (100% of true vs 100% of false alerts), pair_cnt_before (94% of true vs 97% of false alerts), new_pair (90% of true vs 93% of false alerts), pair_cnt_168h (83% of true vs 89% of false alerts), log_amount_usd (82% of true vs 82% of false alerts)
+- Reasons much more frequent among true alerts: out_new_receivers (10% vs 1%)
+Use these numbers as base rates: start from the observed share of the alert's probability band, and move away from it only as far as the concrete evidence you found justifies.
+
+=== 3. Do past outcomes carry information beyond the calibrated probability? 
+features computed in 9 s (k = 10 nearest past alerts in SHAP space, outcome delay 24 h)
+test alerts with at least 10 past alerts available: 100.0%; with an earlier alert on the same accounts: 35.0%
+test: share of laundering by same-account history, and the model's mean probability
+                  alerts  share_laundering  mean_probability
+prior                                                       
+cleared before        67             0.328             0.399
+confirmed before    2345             0.924             0.845
+no earlier alert    4471             0.421             0.457
+test: 6,883 alerts, 59.1% laundering
+           model (fitted on validation)  test_auc  auc_gain_vs_A  gain_ci_low  gain_ci_high  log_loss  brier
+      A. calibrated probability (logit)     0.913          0.000          NaN           NaN     0.363  0.116
+B. A + base rate of similar past alerts     0.926          0.013        0.010         0.016     0.338  0.105
+            C. A + same-account history     0.922          0.009        0.007         0.011     0.344  0.108
+                           D. A + B + C     0.930          0.017        0.014         0.020     0.328  0.101
+     E. boosting on D + the SHAP vector     0.916          0.003       -0.003         0.009     0.387  0.127
+ (raw calibrated probability, no refit)     0.913          0.000          NaN           NaN     0.363  0.116
+reading: a gain whose 95 % interval excludes 0 means past outcomes tell something the model's probability does not; then an agent with the same memory has something to work with
+coefficients of model D (standardised inputs would differ; signs are what matter): lp +0.85, knn_rate +1.88, knn_missing +0.12, same_any_confirmed +0.97, same_any_cleared -1.13
+
+=== 4. Learning to defer on all test alerts: who decides, the model or a human? 
+costs (relative, our assumption): wrong closure 10.0, wrong escalation 1.0, human review 0.5 (the human is assumed right)
+Chow's rule: with a calibrated q, close if 10 q < min(1 - q, 0.5), escalate if 1 - q < min(10 q, 0.5), else a human: here human when 0.05 < q < 0.5, i.e. no tuning at all
+                                         policy  to_human  wrong_close  wrong_escalate  auto_accuracy  cost_per_alert
+    everything automatic (escalate if p >= 0.5)     0.000          795             350          0.834           1.206
+step-8 band 0.20-0.60 (chosen on 60 test cases)     0.265          195             261          0.910           0.454
+             Chow on the calibrated probability     0.473            0             350          0.903           0.287
+                Chow on model D (past outcomes)     0.433            1             382          0.902           0.273
+                     Chow on model E (boosting)     0.322            0             961          0.794           0.300
+Chow on model D (past outcomes) minus Chow on the probability: -0.0140 per alert, 95 % interval [-0.0176, -0.0100]
+Chow on model E (boosting) minus Chow on the probability: +0.0130 per alert, 95 % interval [+0.0078, +0.0183]
+everything automatic (escalate if p >= 0.5) minus Chow on the probability: +0.9184 per alert, 95 % interval [+0.8456, +0.9938]
+reading: the human share is set by the costs, not tuned; a better second-stage q lowers the cost only if its interval excludes 0
+run time: 80 s
