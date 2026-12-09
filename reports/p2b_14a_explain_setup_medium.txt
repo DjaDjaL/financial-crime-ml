@@ -1,0 +1,12 @@
+
+=== 1. Inputs =============================================================
+11,573 alerts (valid + test); typology classifier with 8 classes, 59 features
+
+=== 2. Decision, typology, reasons, planted cases =========================
+routing decision: {'escalate': 7270, 'human review': 4303}
+planted wrong typology on 32.4% of the alerts (hash of the alert id)
+sum of the 5 shown contributions toward the given typology (log-odds): genuine +1.72 (median), planted +0.75: the reasons for a planted typology are weak or negative, a clue an attentive writer can use
+test: 60 cases, 18 planted, actions {'human review': 30, 'escalate': 30}
+test2: 60 cases, 18 planted, actions {'escalate': 30, 'human review': 30}
+l2d: 200 cases, 75 planted, actions {'escalate': 151, 'human review': 49}
+written explain_inputs.parquet; run time 59 s

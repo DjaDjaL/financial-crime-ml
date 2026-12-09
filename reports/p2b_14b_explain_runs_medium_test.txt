@@ -1,0 +1,34 @@
+
+=== 1. Cases and inputs ===================================================
+split test: 60 cases, 18 with a planted typology; actions {'human review': 30, 'escalate': 30}; model claude-sonnet-5-5; budget 25 USD
+
+=== 2. The no-LLM template baseline =======================================
+60 template case files, status {'ok': 60} -> test_template_explain.jsonl
+
+=== 3. The explainer agent ================================================
+60 case files in 408 s, status {'ok': 60}; spent 3.82 USD -> test_claude-sonnet-5-5_explain.jsonl
+
+=== 4. Overview (no label used) ===========================================
+per case: 6.9 tool calls, 0.18 rejected files, 6.4 cents, 27 s
+typology flag by planted / genuine (the agent never sees which):
+typology_consistent  consistent  doubtful
+planted                                  
+False                      0.05      0.95
+True                       0.00      1.00
+decision flag by routing action:
+decision_flag  agree
+chow_action         
+escalate          30
+human review      30
+examples of rejected files (then fixed): ['wording: describe indicators, do not assert guilt', 'wording: describe indicators, do not assert guilt', 'wording: describe indicators, do not assert guilt']
+example (T-137439204168, planted False):
+  score_explanation: The detector gave 0.747, above the 0.5 escalation threshold. Its reasons are mostly about novelty. new_pair=1 and pair_cnt_before=0 and pair_cnt_168h=0 mean the sender had never paid this receiver (the two accounts have no shared history). log_amount_usd=9.73 is a payment of about 16.75k USD. That is about 12 times the sender's only earlier outgoing payment, 1,409.23 USD (tx 206158474244, 2022-09-13). payment_format=ACH adds weight, but the simulator note says ACH is only weak evidence. These reasons describe a large first-time payment, which is common among the false alerts too.
+  typology_explanation: The classifier gave STACK only 0.33, with BIPARTITE at 0.23 and SCATTER-GATHER at 0.20. Its reasons are weak: r_up_new_usd_72h=0 (no new money into the receiver), out_new_receivers=2, s_secs_since_last_out of about 38 hours (the sender's last payment was 2022-09-13 04:44), and r_recv_usd_168h=253.88 (the receiver took in 253.88 USD in the last week, from tx 68719898060). The flows I can see do not show layers of senders and receivers. In the 72 h window summarize_structure found no fan-in, no fan-out, no converging payees, no common funding source and no path from the receiver back to the sender. Only single, isolated payments are visible, so the typology is not supported.
+  typology_consistent: doubtful
+  better_typology: NONE
+  decision_flag: agree
+  flag_reason: 
+  checks_for_level2: ["Find the source of the sender's funds. No external payer is visible, and the 16.7k payment far exceeds its visible outgoing activity (the 50k reinvestment on 2022-09-01 is a self-payment).", 'Follow where 11304|801D4C6B0 sends the money after this payment, looking for fast pass-through or onward splitting. Layering would only show in later activity, which is not visible here.', "Check the sender's other payee, 254080|81AB6B1C0 (tx 206158474244), and the receiver's earlier counterparties 11304|801D7CFA0 and 35014|801D5A810, for links to the receiver or to a common group.", "Check whether the sender's Yuan-to-USD conversions (tx 171798792337) and its low external activity fit a legitimate business profile.", 'Treat the ACH format as weak evidence, as the simulator caveat says.']
+  summary: The alert is a 16,754.18 USD ACH payment on 2022-09-14 19:08 from a sole proprietorship (237006|81B8BB680) to another sole proprietorship (11304|801D4C6B0). It was escalated at a calibrated probability of 0.747. The indicators are a first-time pair, a large amount compared with the sender's tiny history (one prior 1,409.23 USD payment the day before, tx 206158474244, and no external inflows) and a nearly dormant receiver. The sender's visible funds are self-reinvestments and conversions only, so the source of the money is unexplained. The flows do not show the layered STACK pattern, which carries a low probability of 0.33: there is no fan-in, no fan-out, no cycle and no onward movement from the receiver. I agree with escalation because the amount is out of line with the accounts' activity and the funding source is unknown. The typology label is weakly supported, and the investigator should treat it as unconfirmed.
+  limitations: I only see activity up to the alert time. Nothing after the alert is visible, so onward movement of the funds cannot be assessed. There is no KYC data. SHAP contributions show what the models relied on and are not proof of laundering. The sender's profile says first seen 2022-09-13, but self-reinvestment records exist from 2022-09-01, so its true age is unclear. The ACH format is weak evidence in this simulator.
+run time: 434 s

@@ -1,0 +1,34 @@
+
+=== 1. Cases and inputs ===================================================
+split l2d: 200 cases, 75 with a planted typology; actions {'escalate': 151, 'human review': 49}; model claude-sonnet-5-5; budget 25 USD
+
+=== 2. The no-LLM template baseline =======================================
+200 template case files, status {'ok': 200} -> l2d_template_explain.jsonl
+
+=== 3. The explainer agent ================================================
+200 case files in 1,372 s, status {'ok': 200}; spent 12.64 USD -> l2d_claude-sonnet-5-5_explain.jsonl
+
+=== 4. Overview (no label used) ===========================================
+per case: 6.7 tool calls, 0.18 rejected files, 6.3 cents, 27 s
+typology flag by planted / genuine (the agent never sees which):
+typology_consistent  consistent  doubtful  inconsistent
+planted                                                
+False                      0.06      0.94          0.00
+True                       0.00      0.92          0.08
+decision flag by routing action:
+decision_flag  agree
+chow_action         
+escalate         151
+human review      49
+examples of rejected files (then fixed): ['schema: supporting_evidence.3.observation: String should have at most 400 characters', 'wording: describe indicators, do not assert guilt', 'wording: describe indicators, do not assert guilt']
+example (V-180389399979, planted True):
+  score_explanation: The detector gave 0.374, which routes to human review. Most of the score comes from first-contact features. new_pair (+3.06) and pair_cnt_before (+1.55) reflect that 741|80052D330 had never paid 519|800375110 (pair history is empty). pair_cnt_168h (+0.65) says the same. payment_format ACH adds +2.14, but the simulator note says ACH is weak evidence. rule_pass_through (+0.55) is concrete: the sender received 791.46 USD by ACH (tx 103079515946) from 1226|800405DF0 on 2022-09-12 10:35, and the alerted payment of 791.46 USD (675.43 EUR) went out about 26 hours later. The amount is identical, so it is a full pass-through.
+  typology_explanation: The classifier chose GATHER-SCATTER (0.56) over RANDOM (0.27). Its reasons are mostly account age (s_age_secs, r_age_secs) and amounts (sent_usd, received_usd, s_secs_since_last_in). None of these describes a flow shape. The flows do not show a collection from many accounts followed by a payout to many. The sender has one payer (1226|800405DF0, two ACH payments of 81.04 and 791.46 USD) and no earlier outgoing payments. The alerted payment is its first. The receiver has no incoming payments in the visible data and pays one counterparty, 12893|8010F0ED0, in small repeated amounts. summarize_structure found no convergence, no cycle and no shared intermediaries. A single hop with matching amounts fits RANDOM (a chain of hops with similar amounts) better.
+  typology_consistent: doubtful
+  better_typology: RANDOM
+  decision_flag: agree
+  flag_reason: 
+  checks_for_level2: ['Trace the source 1226|800405DF0: whom it funds and whether it funds other accounts in the same way (a chain upstream would support RANDOM or layering).', 'Check whether the exact pass-through of 791.46 USD within about 26 hours, from an account first seen on 2022-09-12, recurs elsewhere.', 'Examine 519|800375110: why it only sends (36 payments, ~368k USD, no inflows in the visible data) and why 12893|8010F0ED0 receives repeated payments in identical amounts across several formats. Check the sources of its funds before 2022-09-01.', 'Look at what happens after the alert: whether 519|800375110 moves the 675.43 EUR on, or whether the funds stay.']
+  summary: The alerted payment is 791.46 USD (675.43 EUR) by ACH from 741|80052D330 to 519|800375110 on 2022-09-13 12:34. It is the first payment between them. The sender is a Partnership first seen on 2022-09-12. It received 81.04 and 791.46 USD by ACH from 1226|800405DF0 at 10:35 that day. It then forwarded exactly 791.46 USD about 26 hours later, which is a clean pass-through of one received amount. The receiver is a Partnership with no inflows in the visible data, which sent 36 payments (~368k USD) to three counterparties. In the last 3 days these went to one payee, 12893|8010F0ED0, in repeated identical amounts across Cheque, Cash and Credit Card. The score of 0.374 is driven mainly by newness of the pair and the ACH format (weak in this simulator), plus the pass-through rule. The GATHER-SCATTER label is poorly supported, because the sender has one payer and no other payees. A single pass-through hop fits RANDOM better. I agree with human review; indicators are moderate, not conclusive.
+  limitations: The data has no KYC or business context. The history before 2022-09-01 is unknown. The receiver's early history is unknown, since it first appears on 2022-09-01. SHAP contributions show what the models relied on and are not proof of laundering. The ACH reasons are simulator artefacts. I did not trace the upstream payer's funding or the receiver's downstream payee.
+run time: 1,489 s

@@ -1,0 +1,34 @@
+
+=== 1. Cases and inputs ===================================================
+split test2: 60 cases, 18 with a planted typology; actions {'escalate': 30, 'human review': 30}; model claude-sonnet-5-5; budget 25 USD
+
+=== 2. The no-LLM template baseline =======================================
+60 template case files, status {'ok': 60} -> test2_template_explain.jsonl
+
+=== 3. The explainer agent ================================================
+60 case files in 392 s, status {'ok': 60}; spent 3.58 USD -> test2_claude-sonnet-5-5_explain.jsonl
+
+=== 4. Overview (no label used) ===========================================
+per case: 6.9 tool calls, 0.12 rejected files, 6.0 cents, 26 s
+typology flag by planted / genuine (the agent never sees which):
+typology_consistent  consistent  doubtful
+planted                                  
+False                      0.02      0.98
+True                       0.00      1.00
+decision flag by routing action:
+decision_flag  agree
+chow_action         
+escalate          30
+human review      30
+examples of rejected files (then fixed): ['wording: describe indicators, do not assert guilt', 'wording: describe indicators, do not assert guilt', 'wording: describe indicators, do not assert guilt']
+example (T-34360014460, planted False):
+  score_explanation: The detector gave 0.826 and escalated. Its main reasons are about the pair and the payment method. new_pair=1, pair_cnt_before=0 and pair_cnt_168h=0 mean the sender has never paid this receiver (pair history shows 0 payments). payment_format=ACH adds a lot, but the note says this is a simulator artefact and weak evidence. log_amount_usd (about 16.3k USD) is large against the sender's history: only small card receipts of 20-250 USD, apart from a 10,037.71 USD ACH sent at 2022-09-15 20:05 (tx 180389135701). None of these reasons is a flow pattern; they are all first-time-relationship and size features.
+  typology_explanation: The classifier picked FAN-OUT (0.43) over SCATTER-GATHER (0.25) and BIPARTITE (0.14). Its reasons were out_new_receivers=2, up_new_usd_72h=42.2 and s_recv_usd_168h=537. These describe a sender that has recently paid new receivers. The visible flows only partly support this: the sender has paid two new receivers in about 6 hours, 211721|80ADE3200 (10,037.71 USD at 20:05 on 15 Sep) and the alerted receiver (16,264.68 USD at 02:21 on 16 Sep). That is a minimal fan-out of two. There is no wide spread, no fan-in before it (inflows are 3 small card payments of 537 USD in 7 days) and no convergence or return path. summarize_structure shows 1 payee in the 72 h window before the alert, no common destination, no cycle, and no activity on the receiver side.
+  typology_consistent: doubtful
+  better_typology: NONE
+  decision_flag: agree
+  flag_reason: 
+  checks_for_level2: ["Find where the sender's funds for the 10,037.71 and 16,264.68 USD payments came from. Check the Euro-to-USD self-transfer tx 111670062533 and the Reinvestment self-payments, since the visible inflows are only about 537 USD.", 'Check the second recent new payee 211721|80ADE3200 (tx 180389135701): who is it, and where did its money go next? This would show whether a fan-out or a chain exists beyond the visible window.', 'Watch the receiver 54762|814641290 for onward payments after 02:21 on 16 Sep. A quick pass-through would raise concern.', "Check the Yen amount and currency conversion on the alert (1,714,297.51 Yen paid and received) for consistency with the sender's Euro-based activity.", 'Both accounts first appeared on 2-3 Sep, so their history before that is unknown. Do not treat them as young accounts.']
+  summary: At 02:21 on 16 Sep 2022, Partnership 5475|803CB9FE0 sent 16,264.68 USD (1,714,297.51 Yen) by ACH to Sole Proprietorship 54762|814641290, a first-time pair with no history between them. The detector escalated at 0.826, mainly on new pair, ACH (weak, a simulator artefact) and size. The sender's own history is small card receipts, self-payments and a 10,037.71 USD ACH to another new payee about 6 hours earlier. So two large first-time payments left in a short time, with little visible funding. The receiver is almost inactive, with no inflows or outflows in the window. The classifier's FAN-OUT label rests on two new receivers and is weakly supported. There is no wide spread, no fan-in or gather before, no return path and no pass-through at the receiver. The escalation is reasonable because of the unexplained large outflows and the new relationships, but the typology evidence is thin. The next step is to follow the sender's funding and the downstream movement of both payees.
+  limitations: History is limited to the first weeks of the data, so account behaviour before 2 Sep is unknown. There is no KYC or business purpose. SHAP contributions show what the models relied on, not proof of laundering. ACH is a simulator artefact. I could not see what happened to the 10k payee, nor anything after the alert time.
+run time: 425 s
