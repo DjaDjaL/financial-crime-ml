@@ -1,0 +1,39 @@
+
+=== 1. Cases and inputs ===================================================
+split l2d: 200 cases, 75 with a planted typology; actions {'escalate': 151, 'human review': 49}; model claude-sonnet-5-5; budget 25 USD
+
+=== 2. The no-LLM template baseline =======================================
+template case files already written (l2d_template_explain.jsonl)
+
+=== 3. The explainer (agent_prob: mode explain) ===========================
+200 case files in 1,265 s, status {'ok': 199, 'invalid_report': 1}; spent 11.88 USD -> l2d_claude-sonnet-5-5_explain_prob.jsonl
+
+=== 4. Overview (no label used) ===========================================
+per case: 6.6 tool calls, 0.11 rejected files, 5.9 cents, 25 s
+typology flag by planted / genuine (the agent never sees which):
+typology_consistent  consistent  doubtful  inconsistent
+planted                                                
+False                      0.06      0.86          0.08
+True                       0.00      0.76          0.24
+typology probability, mean by planted / genuine (the agent never sees which):
+         count  mean  std  min  25%  50%  75%  max
+planted                                           
+False   125.00  0.31 0.13 0.07 0.25 0.30 0.35 0.85
+True     74.00  0.24 0.08 0.10 0.20 0.25 0.30 0.40
+decision flag by routing action:
+decision_flag  agree
+chow_action         
+escalate         151
+human review      48
+examples of rejected files (then fixed): ['wording: describe indicators, do not assert guilt', 'schema: contradicting_evidence.0.observation: String should have at most 400 characters', 'wording: describe indicators, do not assert guilt']
+example (V-188979513628, planted False):
+  score_explanation: The detector gave 0.99 and escalated. Its main reasons: (1) new_pair=1 and pair_cnt_before=0 and pair_cnt_168h=0. Sender 11304|800AF1580 had never paid receiver 718|800569E30. The sender's earlier 169 payments went to only 9 counterparties, mostly 1831|8021829B0. (2) payment_format=ACH. The simulator links ACH to laundering, so this is weak evidence. (3) log_amount_usd≈9.5, about 13.7k USD. That is large for a payment to a new receiver, but it is small next to the sender's repeated 133k and 157k payments to 1831|8021829B0 (e.g. tx 146029239818). All of these are generic first-time-large-ACH reasons that also appear in many false alerts.
+  typology_explanation: The classifier chose FAN-IN (0.54) because of the receiver's recent inflows from first-time relationships (r_up_new_usd_72h≈45k, in_new_senders=4, in_new_base=6) and a very large 7-day receipt total (r_recv_usd_168h≈8.66M). The flows partly match. In the 72h before the alert the receiver 718|800569E30 got ACH payments of 10-19k from several payers it had not seen before: tx 223338506727 (19.0k), 223338506732 (11.1k), 188979513623 (15.0k) and 240518528619/24/25 (10-13k) on 9/10. The alerted payment adds another ~13.7k. The pattern is weaker than a classic fan-in. Only about 10 payers appear in 7 days. The sender is not part of any collection pattern. summarize_structure found no common source, no common destination and no return path. The 8.66M figure comes almost entirely from one payment (tx 77309895657, 8.55M from 867|800CE14C0 on 9/9). Without it the receiver collected only about 100k. GATHER-SCATTER is less likely, because the receiver sent out only about 104k in 7 days.
+  typology_consistent: doubtful
+  better_typology: NONE
+  decision_flag: agree
+  flag_reason: 
+  checks_for_level2: ['Trace the 8.55M ACH from 867|800CE14C0 to 718|800569E30 on 9/9 (tx 77309895657). Check where that money came from and whether it has left the account.', 'Check why the sender 11304|800AF1580 pays the receiver for the first time while sending about 1.8M a week to 1831|8021829B0. Look at the repeated identical 157,336.47 and 133,284.49 payments (tx 146029239818, 120259619873).', "Check whether the receiver's new ACH payers (1347|800AB92C0, 11|80197ECF0, 11054|801DFDE40, 13843|801E0EB20, 2776|802AC9B50, 357|801937920) are linked to each other or share a source.", "Check whether the receiver's outgoing payments (about 104k a week, many ACH) forward the collected funds or are ordinary turnover.", "Check 1831|8021829B0 as a possible final destination for the sender's flows."]
+  summary: The alerted payment is 13,657 USD by ACH from sole proprietorship 11304|800AF1580 to corporation 718|800569E30 on 2022-09-13 15:59. It is a first-time pair. The receiver took several 10-19k ACH payments from new payers between 9/10 and 9/13, and an 8.55M ACH on 9/9. The model's reasons are mostly generic: new pair, ACH, amount. The fan-in is only partly visible: about 6-7 ACH payers of similar size into the receiver. The 8.66M weekly total is one payment, not many sources. The receiver has not forwarded the funds, with only about 104k out in 7 days. There is no cycle, convergence, or return path. The sender is mostly a one-way outflow to another account, 1831|8021829B0, in large repeated amounts. I agree with escalation because of the new relationship, the burst of similar ACH amounts from new payers, and the very large unexplained receipt. The FAN-IN label is doubtful and rests on a short burst.
+  limitations: I only see activity up to the alert time. There is no customer information. Accounts first seen on 9/1 have unknown history. The SHAP contributions show what the models relied on, not proof of laundering. The ACH-based reason in particular is a simulator artefact. The upstream trace only covers 72h and two hops, so I did not follow the 8.55M source or where the receiver's money went. The typology judgement rests on a small number of payments.
+run time: 1,273 s

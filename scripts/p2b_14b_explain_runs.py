@@ -2,10 +2,15 @@
 its own from the same inputs.
 
 Run from the repository root (after p2b_14a):
-    uv run --extra aml --extra agent python scripts/p2b_14b_explain_runs.py --split test
+    uv run --extra aml --extra agent python scripts/p2b_14b_explain_runs.py --split test [--variant agent]
     (then --split test2 and --split l2d)
+Variants (second round, after the first evaluation):
+    agent         the explainer agent with tools, typology flag as a label (first round)
+    agent_prob    the same agent, typology flag as a calibrated probability (EXPLAIN_SYSTEM_PROB)
+    single_prob   ONE call with the fixed evidence pack + the shape of the flows, no tools, probability flag:
+                  is the agent loop needed to write the file?
 Reads:   data/interim/medium/agent/case_store.duckdb, cases.parquet, explain_inputs.parquet
-Writes:  data/interim/medium/agent/explain_runs/<split>_<model>_explain.jsonl   the agent's case files
+Writes:  data/interim/medium/agent/explain_runs/<split>_<model>_explain[_prob|_single_prob].jsonl  case files
          data/interim/medium/agent/explain_runs/<split>_template_explain.jsonl   the template's case files
          reports/p2b_14b_explain_runs_medium_<split>.txt
 
@@ -50,6 +55,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", required=True, choices=["test", "test2", "l2d", "dev"])
     ap.add_argument("--model", default="claude-sonnet-5-5")
+    ap.add_argument("--variant", default="agent", choices=["agent", "agent_prob", "single_prob"])
     ap.add_argument("--n", type=int, default=None)
     ap.add_argument("--workers", type=int, default=None)
     args = ap.parse_args()
@@ -57,14 +63,17 @@ def main() -> None:
     cfg = load_yaml("configs/agent.yaml")
     acfg, ecfg = dict(cfg["agent"]), cfg["explain"]
     prices, max_cost = cfg["budget"]["prices_usd_per_mtok"], cfg["budget"]["max_cost_usd"]
-    prompts.SYSTEMS["explain"] = ex.EXPLAIN_SYSTEM
-    acfg["prompt_version"], acfg["tag"] = "explain", "explain"
+    prob = args.variant != "agent"
+    mode = "explain_single" if args.variant == "single_prob" else "explain"
+    suffix = {"agent": "", "agent_prob": "_prob", "single_prob": "_single_prob"}[args.variant]
+    prompts.SYSTEMS["explain" + suffix] = ex.EXPLAIN_SYSTEM_PROB if prob else ex.EXPLAIN_SYSTEM
+    acfg["prompt_version"], acfg["tag"] = "explain" + suffix, "explain" + suffix
     interim = repo_path(load_yaml("configs/paths.yaml")["ibm_aml_medium"]["interim"])
     agent_dir = interim / "agent"
     db = agent_dir / cfg["case_store"]["file"]
     out_dir = agent_dir / ecfg["runs_dir"]
     out_dir.mkdir(exist_ok=True)
-    rep = TextReport(f"p2b_14b_explain_runs_medium_{args.split}")
+    rep = TextReport(f"p2b_14b_explain_runs_medium_{args.split}" + suffix)
     t0 = time.time()
 
     rep.section("1. Cases and inputs")
@@ -86,7 +95,8 @@ def main() -> None:
     rep.section("2. The no-LLM template baseline")
     store = CaseStore(db)
     templates = []
-    for aid in ids:
+    tpl_path = out_dir / f"{args.split}_template_explain.jsonl"
+    for aid in ids if not tpl_path.exists() else []:  # written once (the first round)
         row = inputs.loc[aid].to_dict()
         explain, alert, reasons = explain_payload(store, aid, row)
         box = ToolBox(store, aid, acfg["show_model_score"], acfg["list_limit"])
@@ -99,15 +109,17 @@ def main() -> None:
                           "report_errors": [errors] if errors else [], "evidence_pack": pack,
                           "models_output": explain["block"], "detector_features": [x["feature"] for x in reasons]})  # noqa: E501  # fmt: skip
     store.close()
-    path = out_dir / f"{args.split}_template_explain.jsonl"
-    with path.open("w", encoding="utf-8") as fh:
-        for r in templates:
-            fh.write(json.dumps(r, default=str) + "\n")
-    rep.log(f"{len(templates)} template case files, status "
-            f"{pd.Series([r['status'] for r in templates]).value_counts().to_dict()} -> {path.name}")  # fmt: skip
+    if templates:
+        with tpl_path.open("w", encoding="utf-8") as fh:
+            for r in templates:
+                fh.write(json.dumps(r, default=str) + "\n")
+        rep.log(f"{len(templates)} template case files, status "
+                f"{pd.Series([r['status'] for r in templates]).value_counts().to_dict()} -> {tpl_path.name}")  # noqa: E501  # fmt: skip
+    else:
+        rep.log(f"template case files already written ({tpl_path.name})")
 
     # -------------------------------------------------------------------------------------------- 3. agent
-    rep.section("3. The explainer agent")
+    rep.section(f"3. The explainer ({args.variant}: mode {mode})")
     local, lock = threading.local(), threading.Lock()
     spent, fatal = {"usd": 0.0}, {}
 
@@ -118,8 +130,9 @@ def main() -> None:
         if not hasattr(local, "store"):
             local.store = CaseStore(db)
         explain, _, reasons = explain_payload(local.store, aid, inputs.loc[aid].to_dict())
+        explain["prob"] = prob
         box = ToolBox(local.store, aid, acfg["show_model_score"], acfg["list_limit"], structure=True, explain=explain)
-        r = run_case(llm, args.model, box, "explain", acfg).to_dict()
+        r = run_case(llm, args.model, box, mode, acfg).to_dict()
         r["models_output"] = explain["block"]
         r["detector_features"] = [x["feature"] for x in reasons]
         err = r["error"] or ""
@@ -134,7 +147,7 @@ def main() -> None:
         for f in as_completed([pool.submit(one, a) for a in ids]):
             if (r := f.result()) is not None:
                 runs.append(r)
-    path = out_dir / f"{args.split}_{args.model}_explain.jsonl"
+    path = out_dir / f"{args.split}_{args.model}_explain{suffix}.jsonl"
     with path.open("w", encoding="utf-8") as fh:
         for r in runs:
             fh.write(json.dumps(r, default=str) + "\n")
@@ -151,7 +164,8 @@ def main() -> None:
     ok = [r for r in runs if r["status"] == "ok"]
     if ok:
         df = pd.DataFrame([{"alert_id": r["alert_id"], **{k: r["report"][k] for k in (
-            "typology_consistent", "decision_flag", "better_typology")}, "tools": len(r["tool_calls"]),
+            "typology_consistent", "decision_flag", "better_typology")},
+            "typology_probability": r["report"].get("typology_probability"), "tools": len(r["tool_calls"]),
             "rejected": len(r["report_errors"]), "usd": cost_usd(r["usage"], prices[args.model]),
             "seconds": r["seconds"]} for r in ok]).merge(sub[["planted", "chow_action"]], left_on="alert_id",
                                                          right_index=True)  # fmt: skip
@@ -160,6 +174,9 @@ def main() -> None:
         rep.log("typology flag by planted / genuine (the agent never sees which):")
         rep.log(pd.crosstab(df["planted"], df["typology_consistent"], normalize="index").to_string(
             float_format=lambda v: f"{v:.2f}"))  # fmt: skip
+        if prob:
+            rep.log("typology probability, mean by planted / genuine (the agent never sees which):")
+            rep.log(df.groupby("planted")["typology_probability"].describe().to_string(float_format=lambda v: f"{v:.2f}"))  # noqa: E501
         rep.log("decision flag by routing action:")
         rep.log(pd.crosstab(df["chow_action"], df["decision_flag"]).to_string())
         rejected = [e for r in ok for errs in r["report_errors"] for e in errs]

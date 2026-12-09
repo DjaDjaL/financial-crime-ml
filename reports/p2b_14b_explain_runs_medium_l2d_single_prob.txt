@@ -1,0 +1,39 @@
+
+=== 1. Cases and inputs ===================================================
+split l2d: 200 cases, 75 with a planted typology; actions {'escalate': 151, 'human review': 49}; model claude-sonnet-5-5; budget 25 USD
+
+=== 2. The no-LLM template baseline =======================================
+template case files already written (l2d_template_explain.jsonl)
+
+=== 3. The explainer (single_prob: mode explain_single) ===================
+200 case files in 1,871 s, status {'ok': 199, 'invalid_report': 1}; spent 16.73 USD -> l2d_claude-sonnet-5-5_explain_single_prob.jsonl
+
+=== 4. Overview (no label used) ===========================================
+per case: 8.0 tool calls, 0.64 rejected files, 8.3 cents, 37 s
+typology flag by planted / genuine (the agent never sees which):
+typology_consistent  consistent  doubtful  inconsistent
+planted                                                
+False                      0.08      0.83          0.09
+True                       0.00      0.68          0.32
+typology probability, mean by planted / genuine (the agent never sees which):
+         count  mean  std  min  25%  50%  75%  max
+planted                                           
+False   124.00  0.30 0.13 0.08 0.22 0.28 0.31 0.85
+True     75.00  0.22 0.08 0.07 0.15 0.25 0.30 0.35
+decision flag by routing action:
+decision_flag  agree
+chow_action         
+escalate         151
+human review      48
+examples of rejected files (then fixed): ['schema: contradicting_evidence.1.observation: String should have at most 400 characters', 'schema: contradicting_evidence.1.observation: String should have at most 400 characters', 'schema: checks_for_level2: Field required']
+example (V-180389399979, planted True):
+  score_explanation: The detector gave 0.374, which falls in the human-review band (0.05 to 0.5). The main drivers are generic. new_pair (+3.06) and pair_cnt_before / pair_cnt_168h (+1.55 / +0.65) reflect that the sender 741|80052D330 had never paid 519|800375110 (pair history is empty). payment_format ACH (+2.14) is weak evidence in this simulator. rule_pass_through (+0.55) is the one reason that rests on flows. The sender first appeared on 2022-09-12 10:35 and received 791.46 USD (tx 103079515946) and 81.04 USD (tx 103079515945) by ACH from 1226|800405DF0. About 26 hours later it sent exactly 791.46 USD onward in the alert transaction (180389399979). The score is held below escalation because the amount is small and nothing else is unusual.
+  typology_explanation: The classifier chose GATHER-SCATTER (0.56) mainly from account ages (s_age_secs, r_age_secs), the amounts (sent_usd, received_usd) and the time since the sender's last inflow (s_secs_since_last_in). None of these describes a many-to-one then one-to-many shape. In the flows, the sender has a single payer (1226|800405DF0) and no other outgoing payments. In the 72h window the receiver has no incoming payments at all and one payee (12893|8010F0ED0). There is no fan-in before the sender and no scatter after it. What is visible is a short linear chain: 1226 to 741 (a received amount of 791.46) to 519 (the same 791.46). That is closer to RANDOM (0.27), a chain of hops with identical amounts, though it is only two hops and carries little money.
+  typology_consistent: inconsistent
+  better_typology: RANDOM
+  decision_flag: agree
+  flag_reason: 
+  checks_for_level2: ["Trace the source of 1226|800405DF0's funds: who paid it, and what else it sent in the 2022-09-12 to 2022-09-13 window. Check for a longer chain that would make this a RANDOM-type path.", 'Establish what funds the receiver 519|800375110, which shows no inflows but sent about 367k USD (including about 175k USD to 1538|800F45880 on 2022-09-09). Check whether this ACH is its only incoming payment.', 'Check whether the sender 741|80052D330 does anything else after tx 180389399979, such as the remaining 81.04 USD or further first-time payees. Also check how many accounts 1226 funds in the same way.', 'Check whether 1226 sends similar amounts to other new accounts at the same time (a hint of a wider structure that would speak for or against GATHER-SCATTER).', "Compare the alert with the receiver's regular fixed-amount outflows to 12893|8010F0ED0. Decide whether the alert is just a small one-off ACH into a long-running account."]
+  summary: A one-day-old partnership account (741|80052D330) received 872.5 USD by ACH from 1226|800405DF0 on 2022-09-12 10:35. About 26 hours later it sent 791.46 USD, the same amount as one of those receipts, to 519|800375110 (tx 180389399979), a first-time pair. The receiver is an older partnership that only sends: about 367k USD in 28 days, with no visible inflows, and regular fixed-amount payments to 12893|8010F0ED0 plus larger ones to 1538|800F45880. The detector's score of 0.374 and the human-review routing are reasonable. The pass-through of an identical amount shortly after the sender's first funding is the one flow-based indicator, and the rest of the model's reasons (new pair, ACH) are generic. The GATHER-SCATTER typology is not supported by the visible flows: there is no collection from many accounts and no distribution to many. The flows look more like a short linear chain (RANDOM-like), but that is weak because it covers only two hops and a small amount. The case is worth a quick level-2 look at the upstream funder and at what funds the receiver, not an escalation on its own.
+  limitations: The evidence is limited to history up to 2022-09-13 12:34, and there is no KYC or business context. SHAP contributions show what the models relied on, not proof of wrongdoing. new_pair and the ACH format are weak in this simulator, and the typology classifier's reasons (account ages and amounts) say little about the shape of the flows. The sender is young, but the payer and the receiver may have an unknown earlier history, since they first appear on 2022-09-01. Nothing is visible after the alert time, so a later fan-out from the sender cannot be excluded.
+run time: 1,880 s

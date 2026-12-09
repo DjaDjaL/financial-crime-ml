@@ -103,13 +103,20 @@ def start_case(box: ToolBox, mode: str) -> CaseSetup:
         shape = [STRUCTURE_TOOL] if getattr(box, "structure", False) else []  # step 13: shape of the flows
         return CaseSetup([{"role": "user", "content": prompts.task_message(alert_text)}],
                          [*TOOL_SPECS, *rag, *past, *shape, REPORT_TOOL], outputs)  # fmt: skip
-    if mode == "explain":  # step 14: explain the models' decision and typology (fincrime.agent.explain)
+    if mode in ("explain", "explain_single"):  # step 14: explain the models' outputs (fincrime.agent.explain)
         from fincrime.agent import explain as ex
 
         if not box.explain:
-            raise ValueError("mode 'explain' needs ToolBox(explain=...)")
-        return CaseSetup([{"role": "user", "content": ex.explain_task_message(alert_text)}],
-                         [*TOOL_SPECS, STRUCTURE_TOOL, ex.EXPLAIN_TOOL], outputs)  # fmt: skip
+            raise ValueError(f"mode {mode!r} needs ToolBox(explain=...)")
+        final = ex.EXPLAIN_TOOL_PROB if box.explain.get("prob") else ex.EXPLAIN_TOOL
+        if mode == "explain":  # the agent: free tools
+            return CaseSetup([{"role": "user", "content": ex.explain_task_message(alert_text)}],
+                             [*TOOL_SPECS, STRUCTURE_TOOL, final], outputs)  # fmt: skip
+        pack = evidence_pack(box)  # one call: the step-7 fixed pack + the shape of the flows
+        pack["structure_72h"] = json.loads(box.call("summarize_structure", {})[0])
+        text = json.dumps(pack, default=str)
+        outputs.append(text)
+        return CaseSetup([{"role": "user", "content": ex.explain_single_message(alert_text, text)}], [final], outputs)
     raise ValueError(f"unknown mode {mode}")
 
 
@@ -139,7 +146,7 @@ def act(uses: list[dict[str, Any]], box: ToolBox, cfg: dict[str, Any], setup: Ca
             from fincrime.agent import explain as ex
 
             rep, errors = ex.validate_explanation(u["input"], box.alert_id, box.seen_ids,
-                                                  box.explain["allowed_features"])  # fmt: skip
+                                                  box.explain["allowed_features"], box.explain.get("prob", False))  # noqa: E501  # fmt: skip
             tracer.event("guardrails", {"accepted": rep is not None, "errors": errors})
             if rep is not None:
                 res.report, res.status, done = rep.model_dump(), "ok", True
@@ -195,7 +202,7 @@ def run_case(llm: LLM, model: str, box: ToolBox, mode: str, cfg: dict[str, Any],
                     if nudged:
                         break
                     nudged = True
-                    nudge = prompts.NUDGE if mode != "explain" else "Please call submit_explanation now; do not answer in plain text."  # noqa: E501
+                    nudge = prompts.NUDGE if not mode.startswith("explain") else "Please call submit_explanation now; do not answer in plain text."  # noqa: E501
                     setup.messages.append({"role": "user", "content": nudge})
                     continue
                 done, tool_round = act(uses, box, cfg, setup, res, rounds, tracer)

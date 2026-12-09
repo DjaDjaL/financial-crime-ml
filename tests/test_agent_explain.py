@@ -135,3 +135,44 @@ def test_judge_helper_retries_then_parses():
 
     parsed, usage, err = ex.call_tool(L(), "m", "sys", "msg", ex.PAIR_TOOL, check)
     assert parsed["preferred"] == "A" and usage["input_tokens"] == 30 and err is None
+
+
+def test_probability_variant_label_must_follow_probability():
+    b = box()
+    b.call("get_alert", {})
+    b.call("summarize_structure", {})
+    allowed = b.explain["allowed_features"]
+    rep, err = ex.validate_explanation(good_file(typology_probability=0.3), "T-99", b.seen_ids, allowed, prob=True)
+    assert rep is not None and rep.typology_probability == 0.3, err  # 0.3 -> doubtful, as in good_file
+    _, err = ex.validate_explanation(good_file(typology_probability=0.8), "T-99", b.seen_ids, allowed, prob=True)
+    assert any("consistent" in e for e in err)  # doubtful with 0.8 is refused
+    _, err = ex.validate_explanation(good_file(), "T-99", b.seen_ids, allowed, prob=True)
+    assert any("typology_probability" in e for e in err)  # the field is required in the variant
+    assert "typology_probability" in ex.EXPLAIN_TOOL_PROB["input_schema"]["required"]
+    assert "typology_probability" not in ex.EXPLAIN_TOOL["input_schema"]["required"]
+
+
+class PackStore(FakeStore):
+    def account_profile(self, account, cut):
+        return {"account": account, "payments_7d": 3}
+
+    def pair_history(self, a, b, cut, limit):
+        return {"total": 0, "transactions": []}
+
+    def transactions(self, account, cut, direction, days, limit, min_usd=0.0):
+        return {"transactions": [{"tx_id": 50, "amount_usd": 10.0}], "total_matching": 1}
+
+    def upstream(self, account, cut, hours, limit):
+        return {"payers": []}
+
+
+def test_single_call_variant_gets_the_pack_and_only_the_final_tool():
+    explain = {"block": ex.models_block(ROW, FEATURE_MEANING), "allowed_features": ex.allowed_features(ROW, DET),
+               "prob": True}
+    b = ToolBox(PackStore(), "T-99", structure=True, explain=explain)
+    setup = start_case(b, "explain_single")
+    assert [t["name"] for t in setup.tools] == ["submit_explanation"]
+    assert "typology_probability" in setup.tools[0]["input_schema"]["properties"]
+    msg = setup.messages[0]["content"]
+    assert "EVIDENCE PACK" in msg and "structure_72h" in msg and "models_output" in msg
+    assert {50, 7, 8} <= b.seen_ids  # pack and structure transactions are citable

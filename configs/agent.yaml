@@ -95,4 +95,4 @@ explain:  # step 14: the agent as an explainer of the models' outputs (src/fincr
   judgements_file: explain_judgements.jsonl
   judge_workers: 4
   judge_max_tokens: 4000
-  max_cost_usd: 40                        # judge budget per run of p2b_14c (rubric x 2 writers + pairwise x 2 orders)
+  max_cost_usd: 100                       # judge budget per run of p2b_14c (second round: ~1,280 judgements, ~85 USD)

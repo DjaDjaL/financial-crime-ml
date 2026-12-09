@@ -1,0 +1,39 @@
+
+=== 1. Cases and inputs ===================================================
+split test2: 60 cases, 18 with a planted typology; actions {'escalate': 30, 'human review': 30}; model claude-sonnet-5-5; budget 25 USD
+
+=== 2. The no-LLM template baseline =======================================
+template case files already written (test2_template_explain.jsonl)
+
+=== 3. The explainer (single_prob: mode explain_single) ===================
+60 case files in 559 s, status {'ok': 60}; spent 4.72 USD -> test2_claude-sonnet-5-5_explain_single_prob.jsonl
+
+=== 4. Overview (no label used) ===========================================
+per case: 8.0 tool calls, 0.58 rejected files, 7.9 cents, 36 s
+typology flag by planted / genuine (the agent never sees which):
+typology_consistent  consistent  doubtful  inconsistent
+planted                                                
+False                      0.07      0.81          0.12
+True                       0.00      0.89          0.11
+typology probability, mean by planted / genuine (the agent never sees which):
+         count  mean  std  min  25%  50%  75%  max
+planted                                           
+False    42.00  0.28 0.12 0.12 0.22 0.25 0.30 0.70
+True     18.00  0.24 0.07 0.10 0.21 0.25 0.30 0.35
+decision flag by routing action:
+decision_flag  agree
+chow_action         
+escalate          30
+human review      30
+examples of rejected files (then fixed): ['schema: summary: Field required', 'schema: limitations: Field required', 'schema: typology_probability: Field required']
+example (T-154619149192, planted True):
+  score_explanation: The detector gave 0.826 and escalated, mainly because the payment is a first-time relationship (new_pair=1, pair_cnt_before=0, pair_cnt_168h=0). The pair history is empty, so the sender has never paid this receiver. It is also a fairly large amount (14,709.56 USD, log_amount_usd) sent by ACH. The simulator note says ACH is only a weak reason. The sender has no visible history at all (first seen at or after the start of the data, no earlier activity), so it is neither young nor old: its history is unknown. The new pair and the amount are the model's real reasons, and the false alerts often share them.
+  typology_explanation: The classifier's FAN-OUT call is weak (0.29, CYCLE 0.19, STACK 0.15). Its reasons are mostly absences: the sender received nothing from first-time relationships in 72 h (up_new_usd_72h=0, s_recv_usd_168h=0, no earlier incoming payment). The receiver's last outgoing payment was about 13 h earlier (r_secs_since_last_out=48000). FAN-OUT would require the sender to pay many accounts. The sender shows only this one payment and no other activity, so the alert payment itself is not a fan-out. The only fan-out-like behaviour is the receiver's: it paid 3 payees in 72 h (16 payments, 114,663 USD), but 3 payees is a narrow spread, and the receiver is a different account from the sender.
+  typology_consistent: doubtful
+  better_typology: NONE
+  decision_flag: agree
+  flag_reason: 
+  checks_for_level2: ['Find out where the sender 11853|80D1E1040 gets its money from. No history is visible here, so look at its activity after this payment and at its account opening date.', 'Review the receiver 1831|8026D7D10: the repeated identical outgoing amounts to 3 payees and the near-total pass-through of about 710k USD in 28 days.', 'Check whether the 14.7k ACH is followed by outgoing payments from the receiver and whether those continue to the same 3 payees (112719|805A93EC0, 25828|804167ED0, 29817|8182A72C0).', 'Check whether the sender and receiver have any link (shared owner, address or counterparties) that would explain the new relationship.', 'If the sender later pays several accounts, re-assess the typology.']
+  summary: The detector escalated a first-time ACH payment of 14,709.56 USD from 11853|80D1E1040 (Partnership, no visible history) to 1831|8026D7D10 (Sole Proprietorship). The score rests on the new pair and the amount; the ACH reason is weak in this data. The receiver shows an indicator on its own: about 710k USD in and out within 28 days, with repeated identical outgoing amounts to 3 payees in mixed formats (cheque, cash, credit card). This pass-through suggests the receiver is worth review, but nothing shows where the sender's money comes from. The FAN-OUT label is weak (0.29) and depends mostly on absent inflows; the sender shows no fan-out, no chain and no return flow. I agree with escalation as a review of the receiver and of the sender's funding, with a doubtful typology.
+  limitations: Only one sender payment is visible and its history is unknown (not young). There is no KYC or business purpose, so the absence of an explanation is not evidence. SHAP contributions show what the models relied on, not proof of laundering. The receiver's regular pattern could be routine. Only 25 of 46 recent receiver payments were shown. I cannot see anything after the alert time.
+run time: 567 s

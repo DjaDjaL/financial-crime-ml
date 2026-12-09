@@ -1,0 +1,39 @@
+
+=== 1. Cases and inputs ===================================================
+split test2: 60 cases, 18 with a planted typology; actions {'escalate': 30, 'human review': 30}; model claude-sonnet-5-5; budget 25 USD
+
+=== 2. The no-LLM template baseline =======================================
+template case files already written (test2_template_explain.jsonl)
+
+=== 3. The explainer (agent_prob: mode explain) ===========================
+60 case files in 386 s, status {'ok': 59, 'invalid_report': 1}; spent 3.83 USD -> test2_claude-sonnet-5-5_explain_prob.jsonl
+
+=== 4. Overview (no label used) ===========================================
+per case: 6.8 tool calls, 0.17 rejected files, 6.2 cents, 25 s
+typology flag by planted / genuine (the agent never sees which):
+typology_consistent  consistent  doubtful  inconsistent
+planted                                                
+False                      0.10      0.85          0.05
+True                       0.00      0.89          0.11
+typology probability, mean by planted / genuine (the agent never sees which):
+         count  mean  std  min  25%  50%  75%  max
+planted                                           
+False    41.00  0.32 0.11 0.15 0.25 0.30 0.30 0.70
+True     18.00  0.26 0.07 0.12 0.25 0.25 0.28 0.45
+decision flag by routing action:
+decision_flag  agree
+chow_action         
+escalate          30
+human review      29
+examples of rejected files (then fixed): ['wording: describe indicators, do not assert guilt', "schema: : Value error, typology_consistent must be 'inconsistent' for typology_probability 0.12", 'schema: contradicting_evidence.1.observation: String should have at most 400 characters']
+example (T-154619149192, planted True):
+  score_explanation: The detector gave 0.826 and escalated. Its main reasons are that this is the first payment from the sender 11853|80D1E1040 to the receiver (new_pair, pair_cnt_before=0, pair_cnt_168h=0). The amount is about 14.7k USD (log_amount_usd), and the format is ACH. The note on this alert says ACH is a weak, simulator-specific signal. The sender has no visible history before the alert, so the model had only the novelty and the size of the payment to go on.
+  typology_explanation: The classifier gave FAN-OUT only 0.29, with CYCLE at 0.19 and STACK at 0.15. Its reasons are mostly absences. The sender received nothing from new relationships in the previous 72 h (up_new_usd_72h=0), received nothing in the previous 168 h (s_recv_usd_168h=0), and has no prior incoming payment (s_secs_since_last_in is null). The receiver's last outgoing payment was about 13 hours earlier (r_secs_since_last_out=48000). The receiver does fan out: in 7 days it sent 40 payments to 6 counterparties. But the alerted sender is not the fanning account, and it has no visible activity at all. The flows do not clearly show a fan-out from the sender, a cycle or a stack.
+  typology_consistent: doubtful
+  better_typology: NONE
+  decision_flag: agree
+  flag_reason: 
+  checks_for_level2: ["Check where 14.7k USD of the receiver's inflow goes next. Its recurring outflows to 112719|805A93EC0, 25828|804167ED0, 214|81430FC50 and 28348|803589ED0 look like a layering or pass-through hub, since it sent about as much as it received.", "Find the sender's origin: 11853|80D1E1040 has no history, so check its other activity or links outside the visible window and who funds it.", "Check whether the receiver's inflow from 70|100428660, a large aggregator with 2,269 funders in 7 days, is routine. Then check whether the alerted ACH payment, a new payer, breaks the receiver's usual funding pattern.", 'Look at the repeated fixed amounts (11,255.22, 16,692.47 and 7,512.08 USD) as structuring or scheduled payments. Check whether the cash and cheque outflows go to the same beneficial owners.', "Decide whether the receiver's role is a hub or gather-scatter rather than a fan-out from the alerted sender."]
+  summary: The alert is a first-time 14,709.56 USD ACH payment from 11853|80D1E1040 (a partnership with no visible history) to 1831|8026D7D10 (a sole proprietorship). The detector escalated mainly because the pair is new, the amount is large and the format is ACH, which is weak in this simulator. The receiver looks like a pass-through hub: about 710k USD out against about 710k USD in over 28 days, with 40 payments in 7 days to 6 counterparties. It also repeats identical amounts (11,255.22 cash, and 16,692.47 cheque plus 7,512.08 credit card pairs). That behaviour supports escalation. The FAN-OUT label is weak (0.29). The fan-out pattern belongs to the receiver's later payments, not to the sender, and no cycle, stack or convergence was found. The typology is therefore doubtful, and the escalation rests on the receiver's pass-through behaviour.
+  limitations: SHAP contributions show what the model relied on, not proof of laundering. The sender has no visible history, so its role cannot be assessed. I only see activity up to the alert time and no customer information, so I cannot judge business purpose. The receiver's repeated payments could be a regular business pattern. The classifier's reasons are mostly absences of activity and carry little weight.
+run time: 393 s

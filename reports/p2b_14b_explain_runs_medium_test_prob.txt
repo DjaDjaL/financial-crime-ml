@@ -1,0 +1,39 @@
+
+=== 1. Cases and inputs ===================================================
+split test: 60 cases, 18 with a planted typology; actions {'human review': 30, 'escalate': 30}; model claude-sonnet-5-5; budget 25 USD
+
+=== 2. The no-LLM template baseline =======================================
+template case files already written (test_template_explain.jsonl)
+
+=== 3. The explainer (agent_prob: mode explain) ===========================
+60 case files in 378 s, status {'ok': 60}; spent 3.60 USD -> test_claude-sonnet-5-5_explain_prob.jsonl
+
+=== 4. Overview (no label used) ===========================================
+per case: 6.7 tool calls, 0.15 rejected files, 6.0 cents, 25 s
+typology flag by planted / genuine (the agent never sees which):
+typology_consistent  consistent  doubtful  inconsistent
+planted                                                
+False                      0.02      0.88          0.10
+True                       0.06      0.89          0.06
+typology probability, mean by planted / genuine (the agent never sees which):
+         count  mean  std  min  25%  50%  75%  max
+planted                                           
+False    42.00  0.27 0.08 0.12 0.22 0.25 0.30 0.60
+True     18.00  0.27 0.10 0.10 0.20 0.25 0.32 0.55
+decision flag by routing action:
+decision_flag  agree
+chow_action         
+escalate          30
+human review      30
+examples of rejected files (then fixed): ['wording: describe indicators, do not assert guilt', "schema: : Value error, typology_consistent must be 'inconsistent' for typology_probability 0.15", "schema: : Value error, typology_consistent must be 'inconsistent' for typology_probability 0.15"]
+example (T-137439204168, planted False):
+  score_explanation: The detector gave 0.747, which is above the 0.5 escalation threshold. The main reasons are that this is the first time the sender pays this receiver (new_pair, pair_cnt_before = 0, pair_cnt_168h = 0), that the format is ACH, and that the amount is about 16.8k USD (log_amount_usd 9.73). The pair history is empty and 16.8k is far larger than anything else the sender has sent. Its only earlier outgoing payment was 1,409 USD (tx 206158474244). The payment_format contribution is weak evidence, because in this simulator ACH is linked to laundering by construction.
+  typology_explanation: The classifier leans to STACK at only 0.33, with BIPARTITE at 0.23 and SCATTER-GATHER at 0.20, so it has no clear pattern. Its reasons are weak: r_up_new_usd_72h = 0 (the receiver has had no new funding), out_new_receivers = 2, and a roughly 38-hour gap since the sender's last outgoing payment (s_secs_since_last_out = 138240). The flows show no layered groups of senders and receivers. The sender has only two payees and no inbound payers. The receiver has no outflow in the last 72h. summarize_structure found no fan-in, fan-out, convergence or return path.
+  typology_consistent: doubtful
+  better_typology: NONE
+  decision_flag: agree
+  flag_reason: 
+  checks_for_level2: ["Find where the sender's 16.7k came from. Apart from Reinvestment entries, the account has no inbound payments, and it first appears on 2022-09-13.", 'Check whether the receiver 11304|801D4C6B0 forwards the 16.7k onward after the alert, and where it goes. If it does, a layering chain (STACK) becomes more plausible.', 'Check the other new payee, 254080|81AB6B1C0, and whether it connects to the receiver or to other accounts in the same bank.', 'Check why the sender made a Yuan to USD self-conversion on 2022-09-13 and what the Reinvestment entries represent.', "Compare the 16.7k with the receiver's usual volume. Its history is small (receipts of 254 USD, one send of 2.3k)."]
+  summary: The sender is a Sole Proprietorship first seen on 2022-09-13. It has no inbound payments from other accounts. On 2022-09-14 19:08 it sent 16,754 USD by ACH to a Sole Proprietorship it had never paid, which was also its second new payee in about 38 hours. The detector escalated mainly on new pair, ACH and amount. The receiver has existed since 2022-09-02, shows small, low-volume activity and has no outflow yet. The flows show no fan, cycle or layered structure, so the STACK label (0.33) rests on weak reasons. The new pair, large amount, young sender and unknown funding source justify human review. The typology is not supported by what is visible.
+  limitations: The history is short and shows only activity before the alert. Nothing after the payment is visible, so onward movement cannot be assessed. There is no KYC data. The SHAP contributions show what the models relied on, not proof of laundering. The ACH reason is a simulator artefact. The typology reasons are small in size and not specific.
+run time: 389 s

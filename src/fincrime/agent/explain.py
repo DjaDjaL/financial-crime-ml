@@ -69,6 +69,27 @@ the customer (tipping-off)."""
 
 EXPLAIN_NUDGE = "Please call submit_explanation now; do not answer in plain text."
 
+# Step 14, second round. The first explainer flagged 95 % of the genuine typologies as doubtful: an honest but
+# uninformative flag. Variant "prob": the flag becomes a calibrated probability that the given typology is right,
+# anchored on the classifier's own probability (the label is then derived from it, so the two cannot disagree).
+PROB_RULE = """- typology_probability: your probability that the given typology is the right one IF the case is \
+laundering. Start from the classifier's probability and move only as far as the flows justify: down when they \
+contradict the pattern or its reasons are weak, up when the flows show the pattern's shape. Calibrated: 0.5 means \
+you cannot tell, 0.2 means you would be right to reject it 4 times in 5. typology_consistent must follow it: \
+'consistent' if >= 0.5, 'doubtful' if 0.2 to 0.5, 'inconsistent' below 0.2."""
+EXPLAIN_SYSTEM_PROB = EXPLAIN_SYSTEM.replace(
+    "- decision_flag: 'agree' unless", PROB_RULE + "\n- decision_flag: 'agree' unless", 1)
+assert PROB_RULE in EXPLAIN_SYSTEM_PROB
+
+
+def explain_single_message(alert_json: str, evidence_json: str) -> str:
+    """Variant "single": ONE call, a fixed evidence pack (step-7 workflow) instead of tools: is the agent loop needed
+    to write the file, or does one call do as well?"""
+    return ("Write the case file for this alert. No tools are available except submit_explanation: a fixed evidence "
+            "pack (profiles, pair history, recent payments, funding, and the shape of the flows) was retrieved for "
+            "you, so skip the tool steps of 'How to work'.\nALERT (see models_output):\n" + alert_json
+            + "\nEVIDENCE PACK:\n" + evidence_json + "\nCall submit_explanation.")  # fmt: skip
+
 
 def explain_task_message(alert_json: str) -> str:
     return ("Write the case file for this alert. It was already retrieved with get_alert (see models_output):\n"
@@ -98,6 +119,20 @@ class ExplanationReport(BaseModel):
             raise ValueError("a doubtful or inconsistent typology needs contradicting_evidence")
         if self.decision_flag == "disagree" and len(self.flag_reason) < 20:
             raise ValueError("decision_flag 'disagree' needs a flag_reason")
+        return self
+
+
+class ExplanationReportProb(ExplanationReport):
+    """Variant "prob": the typology flag is a probability, and the label must follow it."""
+
+    typology_probability: float = Field(ge=0.0, le=1.0)
+
+    @model_validator(mode="after")
+    def _label_follows_probability(self) -> ExplanationReportProb:
+        p = self.typology_probability
+        want = "consistent" if p >= 0.5 else ("doubtful" if p >= 0.2 else "inconsistent")
+        if self.typology_consistent != want:
+            raise ValueError(f"typology_consistent must be {want!r} for typology_probability {p}")
         return self
 
 
@@ -138,18 +173,30 @@ EXPLAIN_TOOL = {
 }  # fmt: skip
 
 
+EXPLAIN_TOOL_PROB = {
+    **EXPLAIN_TOOL,
+    "input_schema": {
+        **EXPLAIN_TOOL["input_schema"],
+        "properties": {**EXPLAIN_TOOL["input_schema"]["properties"],
+                       "typology_probability": {"type": "number", "description": "probability (0 to 1) that the "
+                                                "given typology is right if the case is laundering"}},
+        "required": [*EXPLAIN_TOOL["input_schema"]["required"], "typology_probability"],
+    },
+}  # fmt: skip
+
+
 def explanation_text(rep: ExplanationReport) -> str:
     return " ".join([rep.score_explanation, rep.typology_explanation, rep.summary, rep.flag_reason, rep.limitations,
                      *rep.checks_for_level2, *[e.observation for e in [*rep.supporting_evidence,
                                                                         *rep.contradicting_evidence]]])  # fmt: skip
 
 
-def validate_explanation(raw: dict[str, Any], alert_id: str, seen_ids: set[int],
-                         allowed_features: set[str]) -> tuple[ExplanationReport | None, list[str]]:  # fmt: skip
+def validate_explanation(raw: dict[str, Any], alert_id: str, seen_ids: set[int], allowed_features: set[str],
+                         prob: bool = False) -> tuple[ExplanationReport | None, list[str]]:  # fmt: skip
     """Schema, right alert, citations seen, features from the models' reasons only, wording. Errors are for the
-    model to fix (sent back as the tool result)."""
+    model to fix (sent back as the tool result). prob: variant with typology_probability."""
     try:
-        rep = ExplanationReport.model_validate(raw)
+        rep = (ExplanationReportProb if prob else ExplanationReport).model_validate(raw)
     except ValidationError as e:
         return None, [f"schema: {'.'.join(map(str, err['loc']))}: {err['msg']}" for err in e.errors()]
     errors = []

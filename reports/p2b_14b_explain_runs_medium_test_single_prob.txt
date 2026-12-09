@@ -1,0 +1,39 @@
+
+=== 1. Cases and inputs ===================================================
+split test: 60 cases, 18 with a planted typology; actions {'human review': 30, 'escalate': 30}; model claude-sonnet-5-5; budget 25 USD
+
+=== 2. The no-LLM template baseline =======================================
+template case files already written (test_template_explain.jsonl)
+
+=== 3. The explainer (single_prob: mode explain_single) ===================
+60 case files in 541 s, status {'ok': 60}; spent 4.61 USD -> test_claude-sonnet-5-5_explain_single_prob.jsonl
+
+=== 4. Overview (no label used) ===========================================
+per case: 8.0 tool calls, 0.57 rejected files, 7.7 cents, 35 s
+typology flag by planted / genuine (the agent never sees which):
+typology_consistent  consistent  doubtful  inconsistent
+planted                                                
+False                      0.02      0.79          0.19
+True                       0.06      0.78          0.17
+typology probability, mean by planted / genuine (the agent never sees which):
+         count  mean  std  min  25%  50%  75%  max
+planted                                           
+False    42.00  0.25 0.09 0.10 0.20 0.25 0.30 0.62
+True     18.00  0.26 0.11 0.12 0.20 0.25 0.29 0.60
+decision flag by routing action:
+decision_flag  agree
+chow_action         
+escalate          30
+human review      30
+examples of rejected files (then fixed): ['schema: limitations: Field required', 'schema: typology_probability: Field required', 'schema: summary: Field required']
+example (T-163209792851, planted True):
+  score_explanation: The detector gave 0.374, which sits in the human-review band (0.05 to 0.5). Its reasons are mostly generic. The sender 3|80FEB7900 has never paid this receiver (new_pair=1, pair_cnt_before=0, pair_cnt_168h=0), and pair history is empty. The format is ACH, which the simulator caveat says is weak evidence. The amount, 19,178.98 USD (log_amount_usd 9.86), is about 4 times the sender's two earlier payments (2,867.88 and 2,079.05 USD, tx 240518528061 and 171798747812). The model score therefore rests on first-time pair, format and size, not on any observed layering flow. The score is only moderate because nothing else (pass-through, many payers, returns) shows up.
+  typology_explanation: The classifier favours SCATTER-GATHER at only 0.30, with STACK at 0.29 and GATHER-SCATTER at 0.11, so it has no clear preference. Its reasons are weak and not structural: hour of day (5), sender's 2 payments in the last 7 days, receiver account age, no upstream funding of the receiver, and amount. The 72h structure shows no sender payees converging on the receiver, no receiver payers, no paths from receiver back to sender, and no other accounts paying 2 or more of the same payees. So the multi-intermediary shape of SCATTER-GATHER is not visible in the data up to this time.
+  typology_consistent: doubtful
+  better_typology: NONE
+  decision_flag: agree
+  flag_reason: 
+  checks_for_level2: ['Identify the 12 payers that sent the sender 28.7k USD on 2022-09-06 (01:04-01:25): are they young accounts, linked to each other, or linked to the receiver? A burst of 12 within 20 minutes, followed by out-payments, would look like fan-in then onward payment (gather-scatter).', 'Check how the sender can pay 19,179 USD when it received 28.7k USD in total and has already sent about 4.9k USD: whether the funding is plausible, and whether this payment drains most of what was collected.', 'Look at the receiver 140342|819BA7DE0 after this time: does it forward the money quickly, and to whom? Its Reinvestment-format records and the 4,822 USD it sent on 2022-09-04 should be understood.', "Check whether 5|80FEB79F0 (the sender's earlier payee) and the receiver are linked to the same accounts, to test for an intermediaries-to-one-destination shape.", "Consider the fact that the sender's earlier payments were in Yen and this one is in USD; this is a point to look at, not a conclusion."]
+  summary: The sender 3|80FEB7900 (sole proprietorship, first seen 2022-09-06) pays 19,178.98 USD by ACH at 05:29 on 2022-09-14 to 140342|819BA7DE0 (partnership, first seen 2022-09-04). It is the first payment between them. The sender received 12 ACH payments totalling 28.7k USD in a 20-minute burst on 2022-09-06, then sent two smaller Yen-denominated payments (about 5k USD in total) to another account. This payment is much larger than its previous ones. The receiver shows no incoming activity and no recent outgoing activity. The score is moderate (0.374) and the case goes to human review, which is reasonable: the first-time pair, large amount and ACH format raise the score, and there is some indicator of funds collected in a burst, but no confirmed pass-through, no convergence of intermediaries and no return flow. The SCATTER-GATHER label (0.30) is barely ahead of STACK (0.29) and is not supported by the visible flows. I agree with human review.
+  limitations: The SHAP contributions describe what the models relied on, not proof of laundering. ACH is weak evidence in this simulator. I only see activity up to the alert time, so any onward movement by the receiver is unknown. The data has no KYC. The identities of the 12 earlier payers were not in the evidence pack. The typology classifier's reasons (hour, account age) are weak and say little about structure.
+run time: 549 s

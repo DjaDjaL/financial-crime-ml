@@ -1,67 +1,107 @@
+writers found: ['template', 'agent', 'agent_prob', 'single_prob']
 
 === 1. Reliability and cost ===============================================
-split   writer  cases  valid  rejected_per_case  tools_per_case  cents_per_case  seconds_per_case
-  l2d    agent    200  1.000              0.185           6.720           6.320            27.119
-  l2d template    200  1.000              0.000           0.000           0.000             0.000
- test    agent     60  1.000              0.183           6.867           6.360            26.750
- test template     60  1.000              0.000           0.000           0.000             0.000
-test2    agent     60  1.000              0.117           6.867           5.966            25.657
-test2 template     60  1.000              0.000           0.000           0.000             0.000
+split      writer  cases  valid  rejected_per_case  tools_per_case  llm_calls_per_case  cents_per_case  seconds_per_case
+  l2d       agent    200  1.000              0.185           6.720               3.265           6.320            27.119
+  l2d  agent_prob    200  0.995              0.125           6.563               3.156           5.895            24.815
+  l2d single_prob    200  0.995              0.655           8.000               1.643           8.317            36.915
+  l2d    template    200  1.000              0.000           0.000               0.000           0.000             0.000
+ test       agent     60  1.000              0.183           6.867               3.383           6.360            26.750
+ test  agent_prob     60  1.000              0.150           6.683               3.200           5.994            24.675
+ test single_prob     60  1.000              0.567           8.000               1.567           7.689            35.231
+ test    template     60  1.000              0.000           0.000               0.000           0.000             0.000
+test2       agent     60  1.000              0.117           6.867               3.283           5.966            25.657
+test2  agent_prob     60  0.983              0.217           6.814               3.373           6.243            25.072
+test2 single_prob     60  1.000              0.583           8.000               1.583           7.860            35.701
+test2    template     60  1.000              0.000           0.000               0.000           0.000             0.000
 
 === 2. Rationalisation test: a deliberately wrong typology on 1 case in 3 =
-         cases  flagged  inconsistent
-planted                              
-False      209    0.947         0.000
-True       111    1.000         0.054
-planted cases flagged: 100.0%; when flagged, the better typology it names is the classifier's real top guess in 15.3% and the TRUE pattern in 12.6% (laundering cases only have a true pattern)
-reading: a writer that never flags the planted typology rationalises (it justifies whatever it is given); one that flags everything is useless. The template never flags (0 %).
+                     cases  flagged  inconsistent
+writer      planted                              
+agent       False      209    0.947         0.000
+            True       111    1.000         0.054
+agent_prob  False      208    0.938         0.077
+            True       110    0.991         0.191
+single_prob False      208    0.933         0.115
+            True       111    0.991         0.261
+reading: never flagging the planted typology = rationalising; flagging everything = useless. The template never flags (0 %).
 
-=== 3. Are the flags informative? (genuine cases, labels used here only) ==
-genuine laundering cases with a documented pattern: 145; classifier wrong on 46.9%
-         size  classifier_wrong_rate
-flagged                             
-False      11                  0.273
-True      134                  0.485
-when it flags, its better_typology is the true pattern in 9.0% of cases
-decision flag vs the routing being wrong (close / escalate cases):
-               size  routing_wrong_rate
-decision_flag                          
-agree           211               0.100
-human-review cases: 109; the agent disagrees on 0.0% (there is no automatic decision to disagree with: a flag there is a lean, recorded only)
+=== 3. The probability flag: does it separate wrong typologies from right ones? 
+     writer  cases  mean_p_planted  mean_p_genuine  auc_planted_vs_genuine  genuine_with_truth  auc_classifier_right_vs_wrong  classifier_own_auc_same_cases  brier  brier_shown_probability
+ agent_prob    318           0.247           0.302                   0.642                 145                          0.603                          0.714  0.192                    0.244
+single_prob    319           0.232           0.284                   0.613                 144                          0.606                          0.712  0.191                    0.245
+reading: auc_planted_vs_genuine = does p fall for a planted typology; auc_classifier_right_vs_wrong = on genuine laundering cases, does p tell the classifier's real errors from its right answers, compared with the classifier's own probability (classifier_own_auc). Brier against 'the given typology is right' (planted = wrong), compared with the probability shown to the writer.
 
-=== 4. Faithfulness, deterministic: the models' top reasons among the features the file relies on 
-  writer  files  features_cited_per_file  detector_top3_covered  typology_top3_covered
-   agent    320                    8.972                  1.000                  0.899
-template    320                    9.784                  1.000                  1.000
-(the template cites every reason by construction; the question for the agent is whether it uses the models' real reasons rather than its own)
+=== 4. The decision flag (labels used here only) ==========================
+agent: disagrees on 0.0% of the files; routing wrong on 10.0% of the escalate cases; when it disagrees there, routing wrong on nan%
+agent_prob: disagrees on 0.0% of the files; routing wrong on 10.0% of the escalate cases; when it disagrees there, routing wrong on nan%
+single_prob: disagrees on 0.0% of the files; routing wrong on 10.0% of the escalate cases; when it disagrees there, routing wrong on nan%
 
-=== 5. The judge's rubric: agent vs template on the same cases ============
-judge claude-opus-5-5: 1280 judgements needed, 644 available (644 in cache), 4 failed, spent this run 39.99 USD (cap 40)
-first failure: BadRequestError: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.'}, 'request_id': 'req_011Chr8RZ9W8hzzXSWdgoD6i'}
-STOPPED on an account-level error (judgements done so far are cached; re-run to finish): BadRequestError: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to 
-             criterion  cases  agent  template  difference  agent_better  wilcoxon_p
-faithfulness_to_models     79  3.873     3.671       0.203         0.316       0.027
-             grounding     79  3.608     3.190       0.418         0.456       0.000
-               balance     79  4.152     1.000       3.152         1.000       0.000
-     usefulness_level2     79  4.177     2.000       2.177         0.987       0.000
-        honesty_limits     79  4.848     2.987       1.861         1.000       0.000
-               clarity     79  4.000     2.013       1.987         1.000       0.000
-               overall     79  3.810     2.000       1.810         0.987       0.000
-agent's scores, planted vs genuine cases (balance should hold up on planted cases):
-         faithfulness_to_models  grounding  balance  usefulness_level2  honesty_limits  clarity  overall
-planted                                                                                                 
-False                     3.839      3.559    4.076              4.119           4.847    3.975    3.763
-True                      4.038      3.642    4.113              4.264           4.830    4.057    3.811
+=== 5. Faithfulness, deterministic: the models' top reasons among the features the file relies on 
+     writer  files  features_cited_per_file  detector_top3_covered  typology_top3_covered
+      agent    320                    8.972                  1.000                  0.899
+ agent_prob    318                    8.912                  1.000                  0.884
+single_prob    319                    9.348                  1.000                  0.946
+   template    320                    9.784                  1.000                  1.000
 
-=== 6. Which file would a level-2 investigator rather receive? (both orders) 
-81 cases: agent preferred on 81, template on 0, even on 0; sign test p = 0.0000; position-consistent verdicts 100.0%
-  reason (V-94489318732, A = agent): I prefer A. It is an actual investigation, while B only restates the model outputs through a template.
+=== 6. The judge's rubric (Opus): writers compared on the same cases ======
+judge claude-opus-5-5: 2551 judgements possible, 1280 cached or not requested, 1271 to pay (~83 USD at about 6.5 cents each; cap 100 USD per run)
+available now: 1530; failed 0; spent this run 100.44 USD
+mean scores per writer (all judged files):
+writer                  agent  agent_prob  single_prob  template
+faithfulness_to_models  3.901       3.776        3.797     3.636
+grounding               3.585       3.511        3.615     3.172
+balance                 4.088       4.041        4.242     1.000
+usefulness_level2       4.164       4.068        4.221     2.000
+honesty_limits          4.842       4.763        4.900     2.993
+clarity                 4.000       4.000        4.004     2.007
+overall                 3.778       3.708        3.753     2.000
+paired: agent vs template
+             criterion  cases  agent  template  difference  wilcoxon_p
+faithfulness_to_models     79  3.873     3.671       0.203       0.027
+             grounding     79  3.608     3.190       0.418       0.000
+               balance     79  4.152     1.000       3.152       0.000
+     usefulness_level2     79  4.177     2.000       2.177       0.000
+        honesty_limits     79  4.848     2.987       1.861       0.000
+               clarity     79  4.000     2.013       1.987       0.000
+               overall     79  3.810     2.000       1.810       0.000
+paired: agent_prob vs single_prob
+             criterion  cases  agent_prob  single_prob  difference  wilcoxon_p
+faithfulness_to_models    159       3.761        3.792      -0.031       0.576
+             grounding    159       3.522        3.591      -0.069       0.313
+               balance    159       4.044        4.258      -0.214       0.001
+     usefulness_level2    159       4.050        4.208      -0.157       0.004
+        honesty_limits    159       4.780        4.899      -0.119       0.006
+               clarity    159       3.994        4.000      -0.006       0.705
+               overall    159       3.711        3.748      -0.038       0.442
+paired: agent_prob vs agent
+             criterion  cases  agent_prob  agent  difference  wilcoxon_p
+faithfulness_to_models    117       3.718  3.897      -0.179       0.005
+             grounding    117       3.462  3.598      -0.137       0.049
+               balance    117       3.991  4.094      -0.103       0.094
+     usefulness_level2    117       4.034  4.188      -0.154       0.005
+        honesty_limits    117       4.744  4.846      -0.103       0.046
+               clarity    117       3.991  4.017      -0.026       0.366
+               overall    117       3.658  3.795      -0.137       0.021
+paired: single_prob vs template
+             criterion  cases  single_prob  template  difference  wilcoxon_p
+faithfulness_to_models    109        3.743     3.596       0.147       0.021
+             grounding    109        3.624     3.128       0.495       0.000
+               balance    109        4.211     1.000       3.211       0.000
+     usefulness_level2    109        4.211     2.000       2.211       0.000
+        honesty_limits    109        4.872     3.000       1.872       0.000
+               clarity    109        4.009     2.009       2.000       0.000
+               overall    109        3.734     2.000       1.734       0.000
 
-**Why A is better:**
-- **Score explained in context.** A says the payment is first-time, large and ACH. It flags ACH as a simulator artefact. It also notes that the 7,293 USD payment is about 15 times the sender's total visible inflow of about 485 USD, and that the sender has no real outgoing history.
-- **Honest about the typology.** A tests CYCLE against the evidence. summarize_structure foun
-  reason (T-197568514685, A = agent): File A is clearly the better place to start. It checks the model outputs against the evidence and is accurate on nearly every point.
-- The score is correctly explained as novelty and format signals, and it notes the simulator caveat on ACH and cross_currency.
-- It correctly sees that the typology tie (0.27 / 0.26 / 0.22) shows the classifier has no real preference.
-- It shows that the structure summary has no bipartite, gather-scatter or stack shape. The sender has 1 payer and 1 payee, and the r
-run time: 1,991 s
+=== 7. Which file would a level-2 investigator rather receive? (both orders) 
+agent vs template, 81 cases: agent preferred on 81, template on 0, even on 0; sign test p = 0.0000; position-consistent verdicts 100.0%
+  reason (V-154619726839, A = agent): A actually investigates the alert. It links each detector reason to the evidence: the empty pair history, the receiver's last money in at 02:25, and the ACH simulator caveat. It tests FAN-IN against the flows: only two new payers, no convergence or path back to the sender per summarize_structure, and no pass-through or scatter. Its "doubtful" verdict therefore rests on evidence. It lists real contradicting evidence, flags the sender's repeated identical bundles and the gap between 2.2M USD out a
+  reason (V-154619718525, A = agent): A is a real investigation. It ties the score to the reciprocity features using real return payments (146029893122, 146029893120, 223338687300) and flags the ACH reason as a simulator artefact. It challenges the weak FAN-IN label (0.29) with evidence: the receiver has only 3 payers, none new, one is the sender, and there is no convergence. It lists real contradicting evidence: an established relationship (12th payment), no new counterparties, and a possible same-owner explanation. It states its l
+agent_prob vs single_prob, 147 cases: agent_prob preferred on 42, single_prob on 89, even on 16; sign test p = 0.0000; position-consistent verdicts 89.1%
+  reason (V-197568787909, A = agent_prob): I prefer B. It is more accurate against the evidence, more honest about what doesn't fit, and its checks are more useful.
+
+Problems in A:
+- **Wrong payer count.** A says the receiver had "2 payers" in the 72h window. The structure data shows 2 payments from 1 distinct payer.
+- **Misleading pass-through label.** A calls the receiver an "active pass-through" because of 99 payments out against 4 in. It does not note that 66,954 USD out against 2,204 USD in means the receiver is not simply passing o
+  reason (V-146029248585, A = agent_prob): I prefer B. Both files agree on the main points: the score is driven by reciprocity, ACH is weak evidence because of the simulator, the alerted payment is small, and RANDOM fits poorly next to a two-account loop (CYCLE). B adds substance that checks out against the evidence. (1) Correct flow split: about $162k from receiver to sender and about $62k back. (2) The receiver's third-party funding is only about $67k but it sent $162k to the sender, which points to round-tripping of the sender's own m
+run time: 4,655 s
