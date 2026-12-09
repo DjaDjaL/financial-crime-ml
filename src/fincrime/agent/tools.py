@@ -206,7 +206,8 @@ class ToolBox:
     def __init__(self, store: CaseStore, alert_id: str, show_model_score: bool = True, list_limit: int = 25,
                  lookahead_hours: float = 0.0, retriever: Any = None, rag_level: str = "rerank",
                  rag_k: int = 3, past_cases: Any = None, structure: bool = False,
-                 typology_hint: list[dict[str, Any]] | None = None) -> None:  # fmt: skip
+                 typology_hint: list[dict[str, Any]] | None = None,
+                 explain: dict[str, Any] | None = None) -> None:  # fmt: skip
         alert = store.alert(alert_id)
         if alert is None:
             raise KeyError(f"unknown alert {alert_id}")
@@ -220,6 +221,7 @@ class ToolBox:
         self.past_cases = past_cases  # step 12 (None = no find_past_cases tool)
         self.structure = structure  # step 13: summarize_structure tool
         self.typology_hint = typology_hint  # step 13: the typology classifier's top guesses, shown in get_alert
+        self.explain = explain  # step 14: {"block": models_output shown in get_alert, "allowed_features": set}
         self.calls: list[dict[str, Any]] = []
 
     # ---------------------------------------------------------------------------------------------- dispatch
@@ -296,6 +298,8 @@ class ToolBox:
                 "top_reasons": [{**r, "meaning": FEATURE_MEANING.get(r["feature"], "")} for r in reasons],
                 "note": "The model score is one input. " + ARTEFACT_NOTE,
             }
+        if self.explain:  # step 14: the models' decision and typology, to be explained (not re-decided)
+            out["models_output"] = self.explain["block"]
         if self.typology_hint:  # step 13: a separate classifier trained on past laundering with known typologies
             out["typology_classifier_guess"] = {
                 "top": self.typology_hint,

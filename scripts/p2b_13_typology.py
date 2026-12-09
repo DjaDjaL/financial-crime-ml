@@ -6,6 +6,7 @@ Run from the repository root (after step 6 and some agent runs):
 Reads:   data/interim/medium/models/p2b_06_final.joblib, aml_features_all.parquet, lgbm_eval.parquet,
          aml_all_base.parquet, alerts_valid.parquet, alerts_test.parquet, agent/runs/*.jsonl, agent/labels.parquet
 Writes:  data/interim/medium/agent/typology_hints.parquet   top-3 typology guesses for every alert (for --typology-hint)
+         data/interim/medium/models/p2b_13_typology.joblib  the typology classifier (explained in step 14)
          reports/p2b_13_typology_medium.txt
 
 Why: the decision (escalate / close) is where the agent never beat LightGBM. Naming the PATTERN is a different job:
@@ -181,6 +182,8 @@ def main() -> None:
             callbacks=[lgb.early_stopping(mcfg["lightgbm"]["early_stopping_rounds"], verbose=False)])  # fmt: skip
     classes = list(clf.classes_)
     rep.log(f"multiclass LightGBM: {clf.best_iteration_} trees (early stopping on validation), classes {classes}")
+    joblib.dump({"model": clf, "classes": classes, "features": feats, "categories": cats},
+                interim / "models" / "p2b_13_typology.joblib")  # step 14 explains this classifier's guesses
 
     base = ds.dataset(str(interim / "aml_all_base.parquet"), format="parquet")
     test_pos = base.to_table(columns=["tx_id", "pattern_type"],

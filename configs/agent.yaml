@@ -85,3 +85,14 @@ defer:  # step 12: learning to defer (src/fincrime/agent/past_cases.py, scripts/
 typology:  # step 13: naming the pattern (scripts/p2b_13_typology.py, summarize_structure tool)
   hints_file: typology_hints.parquet      # under data/interim/medium/agent/: top-3 guesses of the typology classifier
   top_k: 3                                # guesses shown to the agent
+
+explain:  # step 14: the agent as an explainer of the models' outputs (src/fincrime/agent/explain.py, p2b_14a/b/c)
+  inputs_file: explain_inputs.parquet     # under data/interim/medium/agent/: decision, typology given, reasons
+  runs_dir: explain_runs                  # under data/interim/medium/agent/: kept apart from the decision runs
+  planted_every: 3                        # 1 alert in 3 gets a deliberately wrong typology (rationalisation test)
+  typology_reasons: 5                     # SHAP reasons of the typology classifier shown for the class given
+  judge_model: claude-opus-5-5            # reference judge (validated in step 10)
+  judgements_file: explain_judgements.jsonl
+  judge_workers: 4
+  judge_max_tokens: 4000
+  max_cost_usd: 40                        # judge budget per run of p2b_14c (rubric x 2 writers + pairwise x 2 orders)

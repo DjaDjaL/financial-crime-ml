@@ -103,6 +103,13 @@ def start_case(box: ToolBox, mode: str) -> CaseSetup:
         shape = [STRUCTURE_TOOL] if getattr(box, "structure", False) else []  # step 13: shape of the flows
         return CaseSetup([{"role": "user", "content": prompts.task_message(alert_text)}],
                          [*TOOL_SPECS, *rag, *past, *shape, REPORT_TOOL], outputs)  # fmt: skip
+    if mode == "explain":  # step 14: explain the models' decision and typology (fincrime.agent.explain)
+        from fincrime.agent import explain as ex
+
+        if not box.explain:
+            raise ValueError("mode 'explain' needs ToolBox(explain=...)")
+        return CaseSetup([{"role": "user", "content": ex.explain_task_message(alert_text)}],
+                         [*TOOL_SPECS, STRUCTURE_TOOL, ex.EXPLAIN_TOOL], outputs)  # fmt: skip
     raise ValueError(f"unknown mode {mode}")
 
 
@@ -126,8 +133,24 @@ def act(uses: list[dict[str, Any]], box: ToolBox, cfg: dict[str, Any], setup: Ca
     Returns (report accepted, this was a data-tool round). Updates `res` (report, status, errors).
     """
     results, done = [], False
+    final = setup.tools[-1]["name"]  # submit_report, or submit_explanation in mode 'explain' (step 14)
     for u in uses:
-        if u["name"] == "submit_report":
+        if u["name"] == "submit_explanation" and final == "submit_explanation":
+            from fincrime.agent import explain as ex
+
+            rep, errors = ex.validate_explanation(u["input"], box.alert_id, box.seen_ids,
+                                                  box.explain["allowed_features"])  # fmt: skip
+            tracer.event("guardrails", {"accepted": rep is not None, "errors": errors})
+            if rep is not None:
+                res.report, res.status, done = rep.model_dump(), "ok", True
+                res.untraced_numbers = untraced_numbers(ex.explanation_text(rep), setup.outputs)
+                results.append({"type": "tool_result", "tool_use_id": u["id"], "content": "Case file accepted."})
+            else:
+                res.report_errors.append(errors)
+                res.status = "invalid_report"
+                results.append({"type": "tool_result", "tool_use_id": u["id"], "is_error": True,
+                                "content": "Case file rejected, fix and resubmit:\n- " + "\n- ".join(errors)})
+        elif u["name"] == "submit_report":
             rep, errors = validate_report(u["input"], box.alert_id, box.seen_ids,
                                           cfg.get("prompt_version", "v1") != "v1")  # fmt: skip
             tracer.event("guardrails", {"accepted": rep is not None, "errors": errors})
@@ -143,7 +166,7 @@ def act(uses: list[dict[str, Any]], box: ToolBox, cfg: dict[str, Any], setup: Ca
                                 "content": "Report rejected, fix and resubmit:\n- " + "\n- ".join(errors)})
         elif rounds >= cfg["max_steps"]:
             results.append({"type": "tool_result", "tool_use_id": u["id"], "is_error": True,
-                            "content": "Tool budget exhausted: call submit_report now."})  # fmt: skip
+                            "content": f"Tool budget exhausted: call {final} now."})  # fmt: skip
         else:
             with tracer.tool(u["name"], u.get("input") or {}) as t:
                 text, is_err = box.call(u["name"], u.get("input") or {})
@@ -152,7 +175,7 @@ def act(uses: list[dict[str, Any]], box: ToolBox, cfg: dict[str, Any], setup: Ca
             results.append({"type": "tool_result", "tool_use_id": u["id"], "content": text,
                             **({"is_error": True} if is_err else {})})  # fmt: skip
     setup.messages.append({"role": "user", "content": results})
-    return done, any(u["name"] != "submit_report" for u in uses)
+    return done, any(u["name"] not in ("submit_report", "submit_explanation") for u in uses)
 
 
 def run_case(llm: LLM, model: str, box: ToolBox, mode: str, cfg: dict[str, Any],
@@ -172,7 +195,8 @@ def run_case(llm: LLM, model: str, box: ToolBox, mode: str, cfg: dict[str, Any],
                     if nudged:
                         break
                     nudged = True
-                    setup.messages.append({"role": "user", "content": prompts.NUDGE})
+                    nudge = prompts.NUDGE if mode != "explain" else "Please call submit_explanation now; do not answer in plain text."  # noqa: E501
+                    setup.messages.append({"role": "user", "content": nudge})
                     continue
                 done, tool_round = act(uses, box, cfg, setup, res, rounds, tracer)
                 rounds += int(tool_round)
