@@ -90,5 +90,5 @@ s_recv_usd_168h            0.0043
 share of gain from simulator artefacts: 10.3% (payment_format 9.4%, payment_currency 0.3%, receiving_currency 0.1%, cross_currency 0.5%)
 
 === 7. Output =============================================================
-models saved to C:\Users\dleko\projets_python\financial-crime-ml\data\interim\medium\models\p2b_03_models.joblib (not versioned); best on validation: full
+models saved to data\interim\medium\models\p2b_03_models.joblib (not versioned); best on validation: full
 run time: 3,039 s

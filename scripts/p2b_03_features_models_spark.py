@@ -303,7 +303,7 @@ def main() -> None:
 
     # -------------------------------------------------------------------------------------------- 7. output
     rep.section("7. Output")
-    rep.log(f"models saved to {model_dir / 'p2b_03_models.joblib'} (not versioned); best on validation: {best}")
+    rep.log(f"models saved to <interim>/models/p2b_03_models.joblib (not versioned); best on validation: {best}")
     rep.log(f"run time: {time.time() - t0:,.0f} s")
     rep.save()
     spark.stop()

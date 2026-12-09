@@ -1,6 +1,6 @@
 """Project 2A, step 8: replay payments one at a time and measure the scoring latency.
 
-The user story in the README asks for "each transaction scored in < 100 ms with its three main reasons". Latency is
+The user story in the README asks for "each transaction scored in < 100 ms with its main reasons". Latency is
 measured on the scorer itself (in the Python process: model input, 1,021 trees, calibration, decision, SHAP), and
 separately through the HTTP API in the script when FastAPI is installed. p50 = median (a typical payment); p95 =
 the time under which 95 % of payments are scored (the slow tail, which is what a payment network cares about).

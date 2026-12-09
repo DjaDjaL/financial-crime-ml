@@ -76,7 +76,7 @@ one payment at a time, 300 test payments in time order:
   reasons for review / block only (default)  p50   45.8 ms   p95   84.6 ms   max  209.4 ms
   no reasons                                 p50   48.1 ms   p95   62.5 ms   max   72.8 ms
 batch of 10,000 payments without reasons: 13,620 payments/s
-GET /health -> {'status': 'ok', 'model': 'local:C:\\Users\\dleko\\projets_python\\financial-crime-ml\\data\\models\\fraud_scorer'}
+GET /health -> {'status': 'ok', 'model': 'local:fraud_scorer'}
 POST /score, 100 calls of one payment: p50 63.8 ms, p95 73.9 ms (HTTP + JSON validation + scoring + reasons)
 last answer: TransactionID 3495215, p_fraud 0.009, action accept, 0 reasons, summary {'accept': 1, 'review': 0, 'block': 0}
 

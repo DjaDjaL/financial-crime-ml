@@ -78,7 +78,7 @@ def load_model(uri: str):
     """Returns a function DataFrame -> DataFrame, and a label for /health."""
     if (Path(uri) / CONFIG_FILE).exists():
         scorer = FraudScorer.load(uri)
-        return scorer.score, f"local:{uri}"
+        return scorer.score, f"local:{Path(uri).name}"  # folder name only: /health must not reveal server paths
     from fincrime.serving import mlflow_model
 
     model = mlflow_model.load(uri)

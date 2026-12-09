@@ -1,7 +1,9 @@
 # financial-crime-ml
 
-> **Status (December 2026): 2A (card fraud) done, from data checks to a served and monitored model; 2B (AML) in
-> progress.** Every 2A number below comes from the reports in `reports/` (one text report per script).
+> **Status (December 2026): working repository, cleaned and committed as I go.** 2A (card fraud) is complete, from
+> data checks to a served and monitored model; 2B (AML detection) and the investigation agent are built and measured,
+> and their write-up below is being completed. Every number comes from the reports in `reports/` (one plain-text
+> report per script).
 
 Card fraud detection (**2a**) and anti-money-laundering alert prioritisation with an
 evaluated investigation agent (**2b**), built the way a bank would have to validate it.
@@ -41,7 +43,7 @@ A disappointing result is reported as a finding, not hidden.
 
 ## User stories
 
-- As a fraud analyst, I want each transaction scored in < 100 ms with its three main reasons.
+- As a fraud analyst, I want each transaction scored in < 100 ms with its main reasons.
 - As a fraud manager, I want accept / review / block thresholds that minimise expected cost under my team's daily review capacity.
 - As an AML investigator, I want alerts ranked so that I review fewer false positives without missing more true cases, with evidence that the low-priority bucket is safe.
 - As an AML investigator, I want a draft investigation report where every statement cites the tool output it comes from, and that never asserts guilt.
@@ -50,7 +52,7 @@ A disappointing result is reported as a finding, not hidden.
 
 | Dataset | Use | Licence / terms | Key caveat |
 |---|---|---|---|
-| IEEE-CIS Fraud Detection (Vesta, Kaggle) | 2a | Kaggle competition rules (read before redistributing anything) | Anonymised features, no customer id (reconstructed `uid`), duration to measure |
+| IEEE-CIS Fraud Detection (Vesta, Kaggle) | 2a | Kaggle competition rules (data not redistributed here) | 590,540 payments over 6 months, 3.5 % fraud; masked features; no customer id (reconstructed `uid`); labels propagated to the customer's later payments |
 | IBM Transactions for AML (Altman et al., NeurIPS 2023) | 2b | Data: CDLA-Sharing-1.0 | Synthetic; HI-Small may cover ~10 days (to confirm) |
 | Elliptic (Weber et al., 2019) | 2b GNN benchmark | Check Kaggle page | No edges across time steps; dark-market shutdown at step 43 |
 | FATF typology reports | 2b agent RAG | Check reuse conditions | Some typologies are dated |
@@ -63,13 +65,14 @@ See `data/README.md` for download steps and `docs/data_card.md` for checks.
 configs/            paths, costs, split, rules (YAML; nothing important hard-coded)
 src/fincrime/
   common/           temporal split, metrics, statistics, drift
-  fraud/            2a: features, models, decision policy, anomaly models
-  aml/              2b: typology rules, graph, prioritisation, GNN
-  agent/            2b: tools, schemas, guardrails, harness, LangGraph app, RAG
-  serving/          FastAPI scoring service, stream replay, monitoring
+  fraud/            2a: data, behaviour features, baselines, LightGBM, autoencoder, calibration, decision, SHAP
+  aml/              2b: data prep (pandas and PySpark), typology rules, features, graph features, GNN, final model
+  agent/            2b: case store, tools, schemas, guardrails, harness, LangGraph graphs, RAG, judge, explainer
+  serving/          scorer object, MLflow model, FastAPI service, latency replay, drift monitoring
 tests/              unit tests (incl. leakage tests)
 docs/               decisions log, assumptions checklist, data card, validation report
-notebooks/          numbered exploration notebooks only
+notebooks/          first exploration and the prototype scripts the project started from
+scripts/            one script per step (p2a_*, p2b_*), each writing one report to reports/
 ```
 
 ## How to run
