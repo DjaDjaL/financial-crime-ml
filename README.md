@@ -1,12 +1,13 @@
 # financial-crime-ml
 
 > **Status (December 2026): working repository, cleaned and committed as I go.** 2A (card fraud) is complete, from
-> data checks to a served and monitored model; 2B (AML detection) and the investigation agent are built and measured,
-> and their write-up below is being completed. Every number comes from the reports in `reports/` (one plain-text
+> data checks to a served and monitored model; 2B (AML detection on 32 million transactions) is complete, from PySpark
+> preparation to a calibrated, explained model; the investigation agent is built and measured, and its write-up below
+> is being completed. Every number comes from the reports in `reports/` (one plain-text
 > report per script).
 
-Card fraud detection (**2a**) and anti-money-laundering alert prioritisation with an
-evaluated investigation agent (**2b**), built the way a bank would have to validate it.
+Card fraud detection (**2a**) and anti-money-laundering detection with an evaluated investigation
+agent (**2b**), built the way a bank would have to validate it.
 
 ## Results
 
@@ -20,9 +21,10 @@ customer-cluster bootstraps.
 | LightGBM is worth its complexity vs logistic regression | Same | Material gain defined in the validation report | **Met**: PR-AUC +0.099 [+0.067, +0.127]; 706 vs 655 frauds for the same 823 reviews (+8 %); stable over 3 periods (+0.12 to +0.18). Our behaviour features added nothing demonstrable (+0.007 [-0.001, +0.014]), so the simpler set was kept |
 | Probabilities are reliable | Brier score, reliability curve on test | Close to diagonal; better than uncalibrated | **Met, with a caveat**: Platt scaling (chosen on validation) cuts ECE from 0.0076 to 0.0031 (Brier 0.0227 -> 0.0225; constant-score reference 0.0336), ranking unchanged; still over-confident at the very top (predicted 0.905 -> 76 % observed) |
 | Anomaly scores add frauds | Incremental recall at fixed alert volume | CI of the gain > 0 | **Not met**: autoencoder PR-AUC 0.076; at 1 % of alerts it finds 5 frauds LightGBM misses; the "k most anomalous" rule chosen on validation (k = 200) gave 4 extra frauds for 200 reviews on test (2 %, below the base rate) |
-| AML prioritisation reduces workload | Alerts avoided at fixed recall (e.g. 95 %) | Stable across 2 windows and 2 dataset sizes | _2B, in progress_ |
-| Below-threshold alerts are safe | Random sample, Clopper-Pearson upper bound | Upper bound below tolerance (e.g. 1 %) | _2B, in progress_ |
-| GNN adds value | Same metrics as LightGBM + graph features | Beats it out of time | _2B, in progress_ |
+| ML beats typology rules on AML (2B) | F1 of the laundering class and PR-AUC on tail-free test days 13-15, entity-cluster bootstrap | Clear gain, CI excludes the rules | **Met**: rules 5.0 % F1 (PR-AUC 0.008), logistic on behaviour features 29.2 %, LightGBM 58.9 % +/- 0.1 over 5 seeds, PR-AUC 0.61 [0.53, 0.67] |
+| Comparison with the published benchmark (2B) | F1 on IBM's 60/20/20 split | Reported, not pre-registered | 70.5 % +/- 0.3 vs 65.7 % for IBM's best model; but 38 % of that test's laundering is the simulator's end-of-run tail; tail-free, the same model scores 59 % |
+| GNN adds value (2B) | Same metrics as LightGBM + graph features | Beats it out of time | **Not met**: past-only GNN 45.8 % F1; combined with LightGBM +0.7 points, inside the CI; LightGBM kept |
+| AML prioritisation reduces workload (2B) | Alerts avoided at fixed recall | Stable across 2 windows and 2 dataset sizes | **Not tested as planned**: the prototype showed the label follows the money, so the final design scores every transaction instead of re-ranking account-level rule alerts |
 | Agent is reliable | Claims backed by tool evidence; numbers traceable; judge kappa | 100 % traceable numbers; kappa > 0.6 | _2B, in progress_ |
 
 **User stories (2A)**
@@ -37,6 +39,15 @@ customer-cluster bootstraps.
 - **Cost assumptions drive blocking**: with a 20 $ false-block cost the cheapest policy blocks 5 % of payments (64 % of them good), hence an explicit tolerance instead of a guessed cost.
 - **Drift**: 18 columns shift strongly (PSI 0.28-0.32) on the test month because they are far less often missing (a data-feed change); the model barely uses them: weekly PSI of probabilities < 0.01, weekly PR-AUC 0.47-0.57.
 - **Serving**: the decision chain (LightGBM + Platt + cost rule + floor + SHAP reasons) is one object, versioned in MLflow (`fraud-scorer@champion`), served by FastAPI and packaged with Docker; scores are checked identical from evaluation to registry to API.
+
+**2B findings worth knowing** (HI-Medium, tail-free test days 13-15, 6.88 M transactions, base rate 0.10 %)
+- **The label follows the money, not the account**: accounts that receive dirty money forward almost exactly what they received (median out/in ratio 1.00) and only 0.69 % of their later payments are labelled.
+- **Split**: days 0-1 history only (burn-in), train 2-9, validation 10-12, test 13-15, tail 16-27 excluded; 67 % of test laundering belongs to attempts that started earlier, with no effect on scores.
+- **Rules**: one hub account (464,121 transactions) set the per-transaction fan-out threshold at 57,665 new receivers; per-account thresholds (9 and 8) combined with each account's own past. Three of five rules pass the criteria written before the run; structuring has a lift of 0.3.
+- **Honesty checks**: without the simulator artefacts the F1 drops by about one point; senders already laundering in training are detected less well (42 % vs 83 % recall at 0.5 % of transactions flagged), so no account memorisation. Documented typologies are caught at 97-99 %, laundering without a pattern at about 30 %.
+- **Graph features, XGBoost, GNN**: two-hop upstream features +0.006 PR-AUC (inside the CI); XGBoost within 0.002 of LightGBM; the past-only GNN (graph rebuilt daily, GPU) first stopped at 40 epochs while still learning (15 % F1), 46 % after convergence.
+- **Final model**: LightGBM, 5 seeds (F1 moves by 0.3 points across seeds, by 12 across splits); raw scores rank well but have a worse Brier score than a constant (0.0018 vs 0.0010); isotonic calibration on validation gives 0.0005; 5 TreeSHAP reasons per alert; 6,883 test alerts (0.1 %), 59 % precision.
+- **Spark on a 16 GB laptop**: the first full run froze the machine (10 GB heap, 22 threads); Spark is now sized from the machine's RAM and cores (`get_spark`), and the Spark code is pinned to the pandas version by parity tests.
 
 Success criteria were written **before** modelling (see `docs/decisions.md`).
 A disappointing result is reported as a finding, not hidden.
@@ -53,8 +64,7 @@ A disappointing result is reported as a finding, not hidden.
 | Dataset | Use | Licence / terms | Key caveat |
 |---|---|---|---|
 | IEEE-CIS Fraud Detection (Vesta, Kaggle) | 2a | Kaggle competition rules (data not redistributed here) | 590,540 payments over 6 months, 3.5 % fraud; masked features; no customer id (reconstructed `uid`); labels propagated to the customer's later payments |
-| IBM Transactions for AML (Altman et al., NeurIPS 2023) | 2b | Data: CDLA-Sharing-1.0 | Synthetic; HI-Small may cover ~10 days (to confirm) |
-| Elliptic (Weber et al., 2019) | 2b GNN benchmark | Check Kaggle page | No edges across time steps; dark-market shutdown at step 43 |
+| IBM Transactions for AML (Altman et al., NeurIPS 2023) | 2b | Data: CDLA-Sharing-1.0 | Synthetic. HI-Medium (31.9 M transactions, 35,230 laundering) is the main dataset, HI-Small (5.1 M) was used for exploration; 16 main days plus a 12-day tail at 58 % laundering; simulator artefacts (ACH carries 87 % of laundering, none in currency exchange) |
 | FATF typology reports | 2b agent RAG | Check reuse conditions | Some typologies are dated |
 
 See `data/README.md` for download steps and `docs/data_card.md` for checks.
