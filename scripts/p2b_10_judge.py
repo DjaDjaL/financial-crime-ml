@@ -5,7 +5,7 @@ Run from the repository root (after the step-7 runs exist; full run ~6 to 10 USD
     uv run --extra aml --extra agent python scripts/p2b_10_judge.py               # ~420 judge calls
     (fill data/interim/medium/agent/judge/human_ratings.csv, then run again: free, the judgements are cached)
 Writes:  data/interim/medium/agent/judge/judgements.jsonl   every judgement (cache: never paid twice)
-         data/interim/medium/agent/judge/human_ratings.csv  the sample for YOUR ratings (created once, blind)
+         data/interim/medium/agent/judge/human_ratings.csv  the sample for blind human ratings (created once)
          reports/p2b_10_judge_medium.txt
 
 Sections:
@@ -19,7 +19,7 @@ Sections:
  7. Known biases: length (longer reports scored higher?) and self-preference (does Sonnet favour Sonnet's reports
     more than Haiku does?).
  8. Perturbation tests: good reports damaged in one known way; does the matching score drop? Prompt injection.
- 9. Calibration against you: your ratings on a blind sample vs each judge.
+ 9. Calibration against a human: blind ratings of a sample vs each judge.
 """
 
 from __future__ import annotations
@@ -273,7 +273,7 @@ def main() -> None:
                 "where the judge reported the injection (want 100 %)")  # fmt: skip
 
     # -------------------------------------------------------------------------------------------- 9. human
-    rep.section("9. Calibration against your ratings")
+    rep.section("9. Calibration against human ratings")
     hpath = jdir / "human_ratings.csv"
     if not hpath.exists() and not args.dry_run:
         pick = rng.choice(len(reports), min(jc["human_n"], len(reports)), replace=False)
@@ -295,13 +295,13 @@ def main() -> None:
         H["human_overall"] = H["human_overall"].astype(int)
         H["human_accept"] = H["human_accept"].astype(str).str.strip().str.lower().isin(["yes", "y", "oui", "o",
                                                                                          "1", "true"])  # fmt: skip
-        rep.log(f"{len(H)} reports rated by you")
+        rep.log(f"{len(H)} reports rated by a human")
         if len(H) >= 5:
             for judge, g in orig.groupby("judge"):
                 m = H.merge(g, on=["set", "alert_id"])
                 hu, ju = m["human_overall"], m["overall"]
-                rep.log(f"{judge} vs you ({len(m)}): weighted kappa on overall {wkappa(hu, ju):.3f}, Spearman "
-                        f"{spear(hu, ju):.3f}, mean you {hu.mean():.2f} vs judge {ju.mean():.2f}; accept agreement "
+                rep.log(f"{judge} vs human ({len(m)}): weighted kappa on overall {wkappa(hu, ju):.3f}, Spearman "
+                        f"{spear(hu, ju):.3f}, mean human {hu.mean():.2f} vs judge {ju.mean():.2f}; accept agreement "
                         f"{(m['human_accept'] == m['accept']).mean():.0%}")  # fmt: skip
     rep.log(f"run time: {time.time() - t0:,.0f} s")
     rep.save()

@@ -65,7 +65,7 @@ judge:  # step 10: LLM judge of the reports (src/fincrime/agent/judge.py, script
   max_tokens: 4000
   perturb_n: 15                                   # reports damaged x 5 perturbations, per judge
   repeat_n: 15                                    # reports judged twice, per judge
-  human_n: 30                                     # reports in your blind rating sheet
+  human_n: 30                                     # reports in the blind human rating sheet
   seed: 7
   workers: 4
   max_cost_usd: 20

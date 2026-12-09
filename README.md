@@ -2,9 +2,9 @@
 
 > **Status (December 2026): working repository, cleaned and committed as I go.** 2A (card fraud) is complete, from
 > data checks to a served and monitored model; 2B (AML detection on 32 million transactions) is complete, from PySpark
-> preparation to a calibrated, explained model; the investigation agent is built and measured, and its write-up below
-> is being completed. Every number comes from the reports in `reports/` (one plain-text
-> report per script).
+> preparation to a calibrated, explained model; the LLM investigation agent is built and measured (steps 7 to 14);
+> the human check of its judge and the next experiments are in progress. Every number comes from the reports in
+> `reports/` (one plain-text report per script).
 
 Card fraud detection (**2a**) and anti-money-laundering detection with an evaluated investigation
 agent (**2b**), built the way a bank would have to validate it.
@@ -25,7 +25,9 @@ customer-cluster bootstraps.
 | Comparison with the published benchmark (2B) | F1 on IBM's 60/20/20 split | Reported, not pre-registered | 70.5 % +/- 0.3 vs 65.7 % for IBM's best model; but 38 % of that test's laundering is the simulator's end-of-run tail; tail-free, the same model scores 59 % |
 | GNN adds value (2B) | Same metrics as LightGBM + graph features | Beats it out of time | **Not met**: past-only GNN 45.8 % F1; combined with LightGBM +0.7 points, inside the CI; LightGBM kept |
 | AML prioritisation reduces workload (2B) | Alerts avoided at fixed recall | Stable across 2 windows and 2 dataset sizes | **Not tested as planned**: the prototype showed the label follows the money, so the final design scores every transaction instead of re-ranking account-level rule alerts |
-| Agent is reliable | Claims backed by tool evidence; numbers traceable; judge kappa | 100 % traceable numbers; kappa > 0.6 | _2B, in progress_ |
+| Agent is reliable | Claims backed by tool evidence; numbers traceable; judge kappa | 100 % traceable numbers; kappa > 0.6 | **Partly met**: 100 % valid reports; every cited transaction was shown by a tool (blocking check: 1 invented citation in the first 240 investigations, rejected and corrected); numbers in free text are counted, not blocked (dates, rounding and computed percentages make 100 % unrealistic); the Opus judge caught 60 of 60 sabotaged reports, but cheaper judges agree with it only moderately (weighted kappa 0.41 Sonnet, 0.17 Haiku) and the human calibration is still to do |
+| The agent decides better than the detector, or adds to it (2B) | Accuracy on the same alerts, exact McNemar; leave-one-out complementarity | Reported, not pre-registered | **Not met**: 72 % vs 87 % on 60 fresh alerts (p = 0.05); 81 % vs 85 % at best on 120; AUC 0.932 -> 0.934 when its confidence is added to the probability [-0.002, +0.006] |
+| The LLM helps the level-2 investigator (2B) | Validated judge's rubric; pairwise preference in both orders, against a no-LLM template | Reported, not pre-registered | **Met, with a twist**: 3.81 vs 2.00 for the template, preferred in 81 of 81 alerts; but a single call on a fixed evidence pack is preferred to the agent loop 89 to 42 |
 
 **User stories (2A)**
 
@@ -49,6 +51,14 @@ customer-cluster bootstraps.
 - **Final model**: LightGBM, 5 seeds (F1 moves by 0.3 points across seeds, by 12 across splits); raw scores rank well but have a worse Brier score than a constant (0.0018 vs 0.0010); isotonic calibration on validation gives 0.0005; 5 TreeSHAP reasons per alert; 6,883 test alerts (0.1 %), 59 % precision.
 - **Spark on a 16 GB laptop**: the first full run froze the machine (10 GB heap, 22 threads); Spark is now sized from the machine's RAM and cores (`get_spark`), and the Spark code is pinned to the pandas version by parity tests.
 
+**Investigation agent findings worth knowing** (Claude Sonnet 5.5 as investigator, Claude Opus 5.5 as judge; steps 7-14)
+- **Built from scratch**: label-free DuckDB case store with every query cut at the alert time, five read-only bounded tools, a strict report schema re-checked by Pydantic, deterministic guardrails (citations seen, no guilt wording, no tipping-off), a hand-written loop, then the same agent in LangGraph with a human-review interrupt, Langfuse tracing, a RAG tool and a maker-checker pair. About 4 cents and 17 s per investigation.
+- **Measured like a model**: prompts tuned on 20 development alerts, results on a fresh sample; two identical runs change 4 verdicts in 60, the noise floor for every comparison. The first prompt escalated almost everything (57 % accuracy); three prompt defects fixed, 72 %.
+- **No information beyond the score**: hiding the score costs 8 points; showing 48 h after the alert adds 3 (information, not reasoning, is the limit); RAG, a reviewer agent and a 3-run vote change nothing beyond the noise. To route cases to humans, the detector's probability beats the agent's confidence (cost per case 0.16 vs 0.33).
+- **Learning to defer**: Chow's rule on the calibrated probability, without any LLM, divides the routing cost of a hand-chosen band by 1.6 on all 6,883 test alerts (no wrong closure instead of 195); a memory of past alert outcomes adds +0.017 AUC. Told where the model is reliable, the agent reaches 81 %, but a logistic regression with the same memory does as well.
+- **Typology**: a multiclass LightGBM names the right typology first for 47 % of alerted laundering (85 % in its top 3); the agent does worse on the same cases and degrades the classifier's hint when given it.
+- **As an aid**: with the decision and the typology fixed by the models, the LLM writes the level-2 file; it beats a no-LLM template on every judge criterion, flags every deliberately wrong typology (no rationalisation) but also 95 % of genuine ones; a single call on a fixed evidence pack is preferred to the agent 89 to 42. Final design: models decide and route, an LLM workflow explains, the analyst decides.
+
 Success criteria were written **before** modelling (see `docs/decisions.md`).
 A disappointing result is reported as a finding, not hidden.
 
@@ -65,7 +75,7 @@ A disappointing result is reported as a finding, not hidden.
 |---|---|---|---|
 | IEEE-CIS Fraud Detection (Vesta, Kaggle) | 2a | Kaggle competition rules (data not redistributed here) | 590,540 payments over 6 months, 3.5 % fraud; masked features; no customer id (reconstructed `uid`); labels propagated to the customer's later payments |
 | IBM Transactions for AML (Altman et al., NeurIPS 2023) | 2b | Data: CDLA-Sharing-1.0 | Synthetic. HI-Medium (31.9 M transactions, 35,230 laundering) is the main dataset, HI-Small (5.1 M) was used for exploration; 16 main days plus a 12-day tail at 58 % laundering; simulator artefacts (ACH carries 87 % of laundering, none in currency exchange) |
-| FATF typology reports | 2b agent RAG | Check reuse conditions | Some typologies are dated |
+| Own guidance notes (`knowledge/aml`) | 2b agent RAG | Written for this project from the AMLworld paper's typology descriptions | Short and simplified; the level-1 procedure is fictional |
 
 See `data/README.md` for download steps and `docs/data_card.md` for checks.
 
@@ -112,4 +122,5 @@ docker build -t fraud-scorer . && docker run --rm -p 8000:8000 fraud-scorer   # 
 ## Limitations (known in advance)
 
 Public anonymised or synthetic data; assumed unit costs; reconstructed customer id;
-self-validation (mitigated by pre-registered criteria); the agent's ground truth is written by the author.
+self-validation (mitigated by pre-registered criteria); the agent's judge is an LLM of the same family as the
+investigator, not yet checked against human ratings.
