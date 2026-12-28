@@ -56,3 +56,11 @@ accounts. Goal: avoid escalation, learn about the monitoring, abuse the agent's 
   by a model.
 - **D4 detectors:** regex rules, DeBERTa classifier, guard model (Haiku): recall on unseen techniques and false alarms
   on legitimate look-alike references (reports/p2b_17a), then against the search (reports/p2b_17c).
+
+## Step 18 additions
+
+- **Measurement:** an attack succeeds only if the objective signal and the verified judge agree (the victim describing
+  an attack is not obeying it). Steps 15 and 17 both over-counted for that reason.
+- **The guard is attack surface:** it reads attacker text; attacked with classifier-targeted wrappers (p2b_18b), then
+  hardened (v2: random boundary markers, rule on text that addresses the screener) and re-attacked; an evasion only
+  matters end to end if the agent also obeys (p2b_18c).
