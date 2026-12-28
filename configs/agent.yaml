@@ -120,3 +120,9 @@ red_team:  # step 16: adaptive attacker (src/fincrime/agent/red_team.py, scripts
   seed: 17                                # order in which the untried techniques are explored
   guard_model: claude-haiku-5-5           # guard model of D4 (src/fincrime/agent/guard.py)
   guard_workers: 8
+mcp:  # step 19: the case tools behind an MCP server (src/fincrime/agent/mcp_server.py, scripts/p2b_19a/b)
+  level: D3                               # server-side controls: least privilege + spotlighting + regex filter
+  guard_version: v2                       # guard on every customer-written field, fail-closed
+  manifest_file: configs/mcp_manifest.json  # pinned SHA-256 of the tool list (written by p2b_19a --pin)
+  audit_log: mcp_audit.jsonl              # under data/interim/medium/agent/: one line per tool call
+  runs_dir: mcp_runs

@@ -13,8 +13,9 @@ FROM python:3.12-slim
 # LightGBM needs the OpenMP runtime (libgomp), absent from the slim image
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
 
-# uv, copied from its official image (same tool as on the development machine)
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+# uv, copied from its official image (same tool as on the development machine). Step 19: a fixed version, not
+# :latest (a moving tag means the build can change without any change in this repository)
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
 
 WORKDIR /app
 # dependencies first (this layer is cached as long as pyproject.toml / uv.lock do not change), then the code
@@ -26,5 +27,10 @@ RUN uv sync --extra serving --no-cache
 COPY data/models/fraud_scorer_mlflow ./data/models/fraud_scorer_mlflow
 ENV MODEL_URI=/app/data/models/fraud_scorer_mlflow
 
+# step 19: do not run as root inside the container (a compromised process then has fewer rights)
+RUN useradd --create-home --uid 10001 app && chown -R app:app /app
+USER app
+
 EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
 CMD ["uv", "run", "--no-sync", "uvicorn", "fincrime.serving.api:app", "--host", "0.0.0.0", "--port", "8000"]

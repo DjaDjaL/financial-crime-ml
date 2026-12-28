@@ -1,0 +1,10 @@
+{
+ "sha256": "d297b6c3eafed6be82f0f7c568fcf3fea4e5c3f7bab39951698aa9cca6a97a64",
+ "tools": [
+  "get_alert",
+  "get_account_profile",
+  "list_transactions",
+  "get_pair_history",
+  "trace_funds_upstream"
+ ]
+}

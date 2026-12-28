@@ -25,7 +25,7 @@ deep = ['torch>=2.12', 'torch-geometric>=2.6']
 aml = ['pyspark>=4.0,<5', 'networkx>=3.3', 'xgboost>=2.0']
 # agent: SDK + DuckDB (step 7), LangGraph + Langfuse (step 8); the RAG stack (step 9) is added when its step comes,
 # so that each step installs what it uses and nothing else.
-agent = ['anthropic>=1.0', 'duckdb>=2.0', 'langgraph>=1.2', 'langfuse>=4']
+agent = ['anthropic>=1.0', 'duckdb>=2.0', 'langgraph>=1.2', 'langfuse>=4', 'mcp>=2.4,<3']  # mcp: step 19
 # rag (step 9): embeddings and reranker; pulls torch, which comes from the CUDA index configured below
 rag = ['sentence-transformers>=5']
 

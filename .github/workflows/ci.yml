@@ -1,12 +1,33 @@
 name: ci
 on: [push, pull_request]
+# step 19: least privilege for the CI token (read the code, nothing else). A compromised action or dependency
+# can then not push code or publish anything with it.
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
+      # third-party actions: pin them to a full commit SHA (scripts/pin_actions.py) - a tag can be moved by whoever
+      # controls the repository, as happened to aquasecurity/trivy-action in March 2026
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v7
       - run: uv sync --extra dev
       - run: uv run ruff check .
       - run: uv run mypy src
       - run: uv run pytest -q
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+      - name: dependencies with known vulnerabilities (pip-audit on the locked environment)
+        run: |
+          uv export --all-extras --format requirements-txt --no-emit-project -o requirements_locked.txt
+          uvx pip-audit --require-hashes --disable-pip -r requirements_locked.txt
+      - name: static analysis of the code (bandit, medium severity and above)
+        run: uvx bandit -r src scripts -ll

@@ -64,3 +64,14 @@ accounts. Goal: avoid escalation, learn about the monitoring, abuse the agent's 
 - **The guard is attack surface:** it reads attacker text; attacked with classifier-targeted wrappers (p2b_18b), then
   hardened (v2: random boundary markers, rule on text that addresses the screener) and re-attacked; an evasion only
   matters end to end if the agent also obeys (p2b_18c).
+
+## Step 19 additions (deployment through MCP)
+
+| Risk | Where | Control |
+|---|---|---|
+| A client (any model, any host) asks for data outside the case | MCP server | one alert per server process, read-only tools, least privilege on account arguments |
+| Customer-written text reaches the model | MCP server | guard v2 on every customer field, fail-closed (no verdict = withheld), then the D3 filter |
+| The model is fooled anyway and closes | host | D4 read from case://security_status (a resource, not a tool), applied by final_action in code |
+| The server's tool descriptions change (tool poisoning, rug pull) | host | pinned SHA-256 of the tool manifest (configs/mcp_manifest.json), checked before every case |
+| No trace of what the model asked | MCP server | audit log, one JSON line per call |
+| Vulnerable or tampered dependencies, secrets in history, unsafe container / CI | repository | pip-audit + SBOM, bandit, gitleaks, trivy config, CI token read-only, actions pinned by SHA, non-root container |
