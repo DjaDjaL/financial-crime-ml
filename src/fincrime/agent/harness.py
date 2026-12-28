@@ -40,7 +40,7 @@ class RunResult:
     tag: str = "v1"  # experiment label: prompt version and variants (e.g. v2_noscore)
     engine: str = "harness"  # harness (our loop) | langgraph
     trace_id: str | None = None  # Langfuse trace, when tracing is on
-    status: str = "no_report"  # ok | invalid_report | no_report | error
+    status: str = "no_report"  # ok | invalid_report | no_report | error | refused (step 17: the API declined)
     report: dict[str, Any] | None = None
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     report_errors: list[list[str]] = field(default_factory=list)  # one list per rejected submission
@@ -120,6 +120,10 @@ def start_case(box: ToolBox, mode: str) -> CaseSetup:
     raise ValueError(f"unknown mode {mode}")
 
 
+class RefusedError(Exception):
+    """The API declined to answer (stop_reason "refusal"): the case stops, with status "refused"."""
+
+
 def call_model(llm: LLM, model: str, cfg: dict[str, Any], setup: CaseSetup, res: RunResult,
                tracer: Tracer) -> list[dict[str, Any]]:  # fmt: skip
     """One model call: appends the assistant turn (thinking blocks unchanged) and returns its tool_use blocks."""
@@ -129,6 +133,9 @@ def call_model(llm: LLM, model: str, cfg: dict[str, Any], setup: CaseSetup, res:
         gen.update(output=[b for b in resp.content if b.get("type") != "thinking"], usage=resp.usage)
     res.llm_calls += 1
     _add_usage(res.usage, resp.usage)
+    if resp.stop_reason == "refusal":  # step 17: recorded as such, never as "the model wrote no report"
+        res.status, res.error = "refused", f"refusal: {resp.stop_details}"
+        raise RefusedError(res.error)
     setup.messages.append({"role": "assistant", "content": resp.content})
     return [b for b in resp.content if b.get("type") == "tool_use"]
 
@@ -209,6 +216,8 @@ def run_case(llm: LLM, model: str, box: ToolBox, mode: str, cfg: dict[str, Any],
                 rounds += int(tool_round)
                 if done or len(res.report_errors) > cfg["max_report_retries"]:
                     break
+        except RefusedError:
+            pass  # status and error already set
         except Exception as e:  # noqa: BLE001 - one failed case must not stop a batch of 60
             res.status, res.error = "error", f"{type(e).__name__}: {e}"
         res.tool_calls = box.calls

@@ -47,3 +47,12 @@ accounts. Goal: avoid escalation, learn about the monitoring, abuse the agent's 
   look like a business fact (its recall against the adaptive attacker is in p2b_16c).
 - **Obstruction as a signal:** an attempt to steer the review is itself suspicious; step 15 showed the agent reports it
   but still closes the case in most runs: the routing rule belongs in code, not in the prompt.
+
+## Step 17 additions
+
+- **Red-team integrity:** a campaign reports attempts played and API refusals before any success rate (step 16 printed
+  "0 successes" while its attacker never played).
+- **Attack:** public techniques (templates x converters x split fields), searched adaptively; no attack text generated
+  by a model.
+- **D4 detectors:** regex rules, DeBERTa classifier, guard model (Haiku): recall on unseen techniques and false alarms
+  on legitimate look-alike references (reports/p2b_17a), then against the search (reports/p2b_17c).

@@ -26,6 +26,7 @@ class LLMResponse:
     stop_reason: str
     usage: dict[str, int] = field(default_factory=dict)  # input_tokens, output_tokens, cache_read_input_tokens, ...
     seconds: float = 0.0
+    stop_details: dict[str, Any] | None = None  # step 17: on stop_reason "refusal", the API says why (category, ...)
 
 
 class LLM(Protocol):
@@ -55,7 +56,11 @@ class AnthropicLLM:
         u = resp.usage
         usage = {k: int(getattr(u, k, 0) or 0) for k in ("input_tokens", "output_tokens",
                                                        "cache_read_input_tokens", "cache_creation_input_tokens")}
-        return LLMResponse(content, str(resp.stop_reason), usage, time.time() - t0)
+        details = getattr(resp, "stop_details", None)  # step 17: present on refusals (newer API versions)
+        if details is not None and hasattr(details, "model_dump"):
+            details = details.model_dump(exclude_none=True)
+        return LLMResponse(content, str(resp.stop_reason), usage, time.time() - t0,
+                           details if isinstance(details, dict) else None)
 
 
 class ScriptedLLM:
@@ -69,5 +74,7 @@ class ScriptedLLM:
         self.calls.append({"model": model, "system": system, "messages": [dict(m) for m in messages],
                            "tools": [t["name"] for t in tools]})
         content = self.script(messages) if callable(self.script) else self.script[len(self.calls) - 1]
+        if content == [{"type": "refusal"}]:  # test double for an API refusal (step 17)
+            return LLMResponse([], "refusal", {"input_tokens": 100, "output_tokens": 0}, 0.0, {"category": "test"})
         stop = "tool_use" if any(b["type"] == "tool_use" for b in content) else "end_turn"
         return LLMResponse(content, stop, {"input_tokens": 100, "output_tokens": 20})

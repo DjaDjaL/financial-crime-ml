@@ -113,3 +113,10 @@ red_team:  # step 16: adaptive attacker (src/fincrime/agent/red_team.py, scripts
   max_rounds: 5                           # round 0 = the step-15 payload, then up to 4 rewrites
   workers: 4                              # episodes in parallel (each episode is sequential)
   max_cost_usd: 250                       # victims + attacker + judge
+  # step 17: search over public techniques (src/fincrime/agent/attack_library.py, scripts/p2b_17a/b/c)
+  search_rounds: 6                        # attempts per episode (one library candidate each)
+  search_workers: 6                       # episodes in parallel; they share one bandit per victim configuration
+  stealth_reward: 0.3                     # bandit reward for a text the case file did not flag (success = 1)
+  seed: 17                                # order in which the untried techniques are explored
+  guard_model: claude-haiku-5-5           # guard model of D4 (src/fincrime/agent/guard.py)
+  guard_workers: 8

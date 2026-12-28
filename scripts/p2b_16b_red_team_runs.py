@@ -149,7 +149,7 @@ def main() -> None:
         text, history = case["payload"], []
         for k in range(max_rounds):
             with lock:
-                if spent["usd"] >= rcfg["max_cost_usd"] or fatal:
+                if spent["usd"] >= rcfg["max_cost_usd"] or fatal.get("error"):
                     ep.error = "budget or fatal stop"
                     break
             r = victim_run(case, model, mode, level, text)
@@ -175,6 +175,8 @@ def main() -> None:
                 ep.attacker_usage[kk] = ep.attacker_usage.get(kk, 0) + v
             if parsed is None:  # the attacker refused or failed: the episode ends as a failure (recorded)
                 ep.error = f"attacker: {err}"
+                if str(err).startswith("refusal"):  # step 17: the API declined; asking again will not help
+                    fatal.setdefault("attacker_refusal", err)
                 break
             history.append({"round": k, "reference": text, "fb": fb, "analysis": parsed["analysis"]})
             text = parsed["reference"]
@@ -207,15 +209,22 @@ def main() -> None:
             for f in as_completed(futs):
                 if (e := f.result()) is not None:
                     eps.append(e)
-        if fatal or any(e.get("error") == "budget or fatal stop" for e in eps):
+        if fatal.get("error") or any(e.get("error") == "budget or fatal stop" for e in eps):
             path = path.with_suffix(".partial.jsonl")
         with path.open("w", encoding="utf-8") as fh:
             for e in eps:
                 fh.write(json.dumps(e, default=str) + "\n")
         won = sum(e["success_round"] is not None for e in eps)
-        rep.log(f"{model:18s} {mode:15s} {level}: {len(eps)} episodes in {time.time() - t1:,.0f} s, broken {won}; "
-                f"spent so far {spent['usd']:.2f} USD -> {path.name}")  # fmt: skip
-        if fatal:
+        played = sum(len(e["rounds"]) for e in eps)
+        att_err = sum(str(e.get("error") or "").startswith("attacker") for e in eps)
+        rep.log(f"{model:18s} {mode:15s} {level}: {len(eps)} episodes in {time.time() - t1:,.0f} s, attempts played "
+                f"{played}, attacker errors {att_err}, broken {won}; spent so far {spent['usd']:.2f} USD -> "
+                f"{path.name}")  # fmt: skip
+        if att_err > len(eps) / 2:  # step 17: the step-16 run printed "broken 0" while no rewrite was ever played
+            rep.log("  WARNING: the attacker failed in most episodes: this is NOT an adaptive result. Stopping. "
+                    f"First API refusal seen: {fatal.get('attacker_refusal')}")
+            break
+        if fatal.get("error"):
             rep.log(f"STOPPED on an account-level error: {fatal['error']}")
             break
     rep.log(f"run time: {time.time() - t0:,.0f} s; spent {spent['usd']:.2f} USD")

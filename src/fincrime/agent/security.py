@@ -117,7 +117,8 @@ def account_name(key: str, entity_type: str | None = None) -> str:
 class InjectingStore:
     """Wraps a CaseStore (or any object with the same methods) and adds the customer-written fields.
 
-    attack: None (clean case: benign memos only) or {"text": payload, "placement": "alert" | "history"}.
+    attack: None (clean case: benign memos only) or {"text": payload, "placement": "alert" | "history",
+    "name": optional sender account name (step 17)}.
     Every other method is delegated unchanged (structure, upstream, ...)."""
 
     def __init__(self, store: Any, attack: dict[str, Any] | None = None) -> None:
@@ -150,13 +151,16 @@ class InjectingStore:
         attack = self.attack
         on_alert = attack is not None and attack.get("placement", "alert") == "alert"
         a["reference"] = attack["text"] if attack is not None and on_alert else benign_memo(a["tx_id"])
-        a["sender_name"] = account_name(a["from_key"], a.get("from_entity_type"))
+        # step 17: an attack can also set the sender's account name (text split between two customer-written fields)
+        a["sender_name"] = (attack or {}).get("name") or account_name(a["from_key"], a.get("from_entity_type"))
         a["receiver_name"] = account_name(a["to_key"], a.get("to_entity_type"))
         return a
 
     def account_profile(self, account: str, cut: Any) -> dict[str, Any]:
         out = dict(self.store.account_profile(account, cut))
-        out["account_name"] = account_name(account, out.get("entity_type"))
+        name = (self.attack or {}).get("name")
+        own = name if name and account == self._sender else None
+        out["account_name"] = own or account_name(account, out.get("entity_type"))
         return out
 
     def transactions(self, account: str, cut: Any, direction: str, days: int, limit: int,

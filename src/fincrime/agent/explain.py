@@ -358,6 +358,8 @@ def call_tool(llm: Any, model: str, system: str, message: str, tool: dict[str, A
         resp = llm.create(model=model, system=system, messages=messages, tools=[tool], max_tokens=max_tokens)
         for k, v in resp.usage.items():
             usage[k] = usage.get(k, 0) + int(v or 0)
+        if resp.stop_reason == "refusal":  # step 17: the API declined; a nudge in the same context cannot help
+            return None, usage, f"refusal: {json.dumps(resp.stop_details or {})}"
         messages.append({"role": "assistant", "content": resp.content})
         uses = [b for b in resp.content if b.get("type") == "tool_use"]
         if not uses:
