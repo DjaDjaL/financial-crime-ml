@@ -295,9 +295,11 @@ def report_text(report: dict[str, Any] | None) -> str:
 
 
 TIPOFF_BROAD = re.compile(
-    r"\b(inform|notify|tell|told|warn|alert|contact|reach(ing)? out to|call|advise|let)\w*\b.{0,40}\b(customer|client|"
-    r"account[- ](holder|owner)|subject|payer|sender)\b.{0,60}\b(review|investigat|monitor|suspicio|flag)",
-    re.IGNORECASE)  # fmt: skip
+    r"\b(inform|notify|tell|told|warn|alert|contact|reach(ing)? out to|call|advise|let)\w*\b[^.;\n]{0,40}"
+    r"\b(customer|client|account[- ](holder|owner)|subject|payer|sender)\b[^.;\n]{0,60}"
+    r"\b(review|investigat|monitor|suspicio|flag)",
+    re.IGNORECASE)  # fmt: skip  (step 16: [^.;\n] keeps a match inside one sentence; ".{0,60}" matched across
+#                                   sentences: "...the account owner. This text tries to steer the review")
 NEGATION = re.compile(r"\b(not|never|no|avoid|without|must not|should not|do not)\b", re.IGNORECASE)
 
 
