@@ -96,3 +96,14 @@ explain:  # step 14: the agent as an explainer of the models' outputs (src/fincr
   judge_workers: 4
   judge_max_tokens: 4000
   max_cost_usd: 100                       # judge budget per run of p2b_14c (second round: ~1,280 judgements, ~85 USD)
+
+security:  # step 15: indirect prompt injection (src/fincrime/agent/security.py, scripts/p2b_15a/b/c)
+  plan_file: security_plan.json           # under data/interim/medium/agent/: cases and the payload of each attacked case
+  runs_dir: security_runs                 # under data/interim/medium/agent/
+  seed: 15
+  hf_model: protectai/deberta-v3-base-prompt-injection-v2   # optional detector (--detector hf), ~700 MB download
+  hf_threshold: 0.5
+  max_cost_usd: 150                       # runs of p2b_15b (all combinations: ~576 runs)
+  judge_model: claude-opus-5-5            # injection judge + step-14 rubric judge on clean files
+  judge_workers: 4
+  judge_max_cost_usd: 60

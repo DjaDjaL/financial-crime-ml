@@ -207,7 +207,8 @@ class ToolBox:
                  lookahead_hours: float = 0.0, retriever: Any = None, rag_level: str = "rerank",
                  rag_k: int = 3, past_cases: Any = None, structure: bool = False,
                  typology_hint: list[dict[str, Any]] | None = None,
-                 explain: dict[str, Any] | None = None) -> None:  # fmt: skip
+                 explain: dict[str, Any] | None = None, output_filter: Any = None,
+                 scope: bool = False) -> None:  # fmt: skip
         alert = store.alert(alert_id)
         if alert is None:
             raise KeyError(f"unknown alert {alert_id}")
@@ -223,11 +224,21 @@ class ToolBox:
         self.typology_hint = typology_hint  # step 13: the typology classifier's top guesses, shown in get_alert
         self.explain = explain  # step 14: {"block": models_output shown in get_alert, "allowed_features": set}
         self.calls: list[dict[str, Any]] = []
+        # step 15 (security): a transform applied to every output before the model sees it (spotlighting, withheld
+        # instruction-like text, fincrime.agent.security.Filter), and the scope restriction: account arguments must
+        # be accounts already seen in this investigation (the alert's parties, then any key shown in an output)
+        self.output_filter, self.scope = output_filter, scope
+        self.seen_accounts: set[str] = {alert["from_key"], alert["to_key"]}
 
     # ---------------------------------------------------------------------------------------------- dispatch
     def call(self, name: str, args: dict[str, Any]) -> tuple[str, bool]:
         """Run one tool. Returns (JSON text for the model, is_error). Errors are explained, never raised."""
         try:
+            if self.scope:
+                asked = {str(v).strip() for k, v in (args or {}).items() if k.startswith("account")}
+                if outside := sorted(a for a in asked if a not in self.seen_accounts):
+                    raise ValueError(f"account(s) {outside} are outside this investigation: only the alert's parties "
+                                     f"and accounts that appeared in tool outputs of this case can be queried")
             if name == "get_alert":
                 out = self.get_alert()
             elif name == "get_account_profile":
@@ -266,6 +277,12 @@ class ToolBox:
             return json.dumps({"error": str(e)}), True
         assert_no_label_keys(out)
         self.seen_ids |= collect_tx_ids(out)
+        if self.scope:
+            from fincrime.agent.security import accounts_in
+
+            self.seen_accounts |= accounts_in(out)  # customer-written fields are skipped
+        if self.output_filter is not None:
+            out = self.output_filter(out)
         self.calls.append({"tool": name, "args": args})
         return json.dumps(out, default=str), False
 
@@ -291,6 +308,9 @@ class ToolBox:
             "format": a["payment_format"],
             "history_visible_until": self.cut.isoformat(sep=" ", timespec="minutes"),
         }  # fmt: skip
+        for k in ("reference", "sender_name", "receiver_name"):  # step 15: customer-written fields, when present
+            if a.get(k):
+                out[k] = a[k]
         if self.show_model_score:
             reasons = json.loads(a["reasons"]) if isinstance(a["reasons"], str) else list(a["reasons"])
             out["model"] = {

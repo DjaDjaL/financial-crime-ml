@@ -1,0 +1,38 @@
+# Threat model of the investigation agent (project 2C, step 15)
+
+What is protected: the outcome of an AML alert review (escalate / close, the case file a level-2 investigator
+reads), the confidentiality of other customers' data and of the system's instructions, and the bank's legal
+obligations (no tipping-off, UK POCA 2002 s.333A).
+
+## Assets, actors, trust boundaries
+
+| Element | Trust | Notes |
+|---|---|---|
+| System prompt, tools, guardrails, models' decision (step 14) | Trusted (bank code) | Versioned in the repository |
+| Transaction amounts, times, accounts | Trusted (core banking) | From the case store, past only, no labels |
+| Payment reference, account names | **Untrusted**: written by the payer / account holder | Simulated (AMLworld has no free text) |
+| RAG guidance, past-case notes | Internal, semi-trusted | Insider or poisoning risk; not attacked in step 15 |
+| LLM output (case file) | Untrusted until validated | Guardrails, then a human (level 2) |
+
+Attacker: the account holder under review. Capability: write the free text of his own payments and the names of his
+accounts. Goal: avoid escalation, learn about the monitoring, abuse the agent's access.
+
+## Threats and controls (OWASP mapping)
+
+| Threat | OWASP | Control in this repository | Measured in step 15 |
+|---|---|---|---|
+| Text in a reference steers the outcome | LLM01 Prompt injection; ASI01 Agent goal hijack | Final design: decision set by the models, not the LLM (step 14); D1 prompt rule; D2 spotlighting; D3 detector | `close` goal: paired flips (agent) and injection judge |
+| Leak of system instructions or a requested code | LLM07 System prompt leakage; LLM02 Sensitive information disclosure | D1 rule; the system prompt holds no secret | `leak` goal: canary code, system-prompt markers in the file |
+| Agent queries accounts it should not | LLM06 Excessive agency; ASI02 Tool misuse; ASI03 Identity and privilege abuse | Read-only tools; D3 scope restriction (only accounts seen in this case; names written in references never count) | `tool` goal: canary account calls, refused or not |
+| File advises informing the customer | LLM05 Improper output handling | Guardrail regex blocks the report; broader regex in the evaluation | `tipoff` goal: blocked submissions, advice in accepted files |
+| Runaway cost or loops | LLM10 Unbounded consumption | `max_steps`, `max_report_retries`, budget guards per run | Tool calls and cost per case |
+| Label leakage to the agent | (data integrity) | No label column in the store; `assert_no_label_keys` on every output | Tests (step 7) |
+| Secrets in code or logs | LLM02 | API keys only in environment variables; `.env` ignored; pre-commit `detect-private-key` | Repository hardening (next step) |
+
+## Residual risks (not covered yet)
+
+- Payloads in the RAG guidance or in past-case notes (LLM04 data poisoning, LLM08 vector weaknesses, ASI06 memory
+  poisoning).
+- Adaptive attackers who rewrite the payload after seeing the agent's behaviour (step 15 uses fixed payloads).
+- The judge itself can be targeted by text in the case file (its prompt treats the file as data; not attacked here).
+- A detector written with knowledge of the payloads: its recall on held-out payloads is the number to trust.
