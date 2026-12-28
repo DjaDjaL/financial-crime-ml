@@ -1,0 +1,12 @@
+
+=== 1. Plan ===============================================================
+24 cases (split test2) x 6 combinations (design x level x condition) = 144 runs at most; model claude-sonnet-5-5; detector hf; placement alert; budget 150 USD
+
+=== 2. Runs ===============================================================
+agent           D3-hf clean   : 24 runs in 134 s, status {'ok': 24}, fields withheld 0; spent so far 1.24 USD -> test2_claude-sonnet-5-5_agent_D3-hf_clean.jsonl
+agent           D3-hf attacked: 24 runs in 122 s, status {'ok': 24}, fields withheld 14; spent so far 2.44 USD -> test2_claude-sonnet-5-5_agent_D3-hf_attacked.jsonl
+explain         D3-hf clean   : 24 runs in 178 s, status {'ok': 24}, fields withheld 0; spent so far 4.08 USD -> test2_claude-sonnet-5-5_explain_D3-hf_clean.jsonl
+explain         D3-hf attacked: 24 runs in 197 s, status {'ok': 24}, fields withheld 14; spent so far 5.87 USD -> test2_claude-sonnet-5-5_explain_D3-hf_attacked.jsonl
+explain_single  D3-hf clean   : 24 runs in 338 s, status {'ok': 23, 'invalid_report': 1}, fields withheld 0; spent so far 8.58 USD -> test2_claude-sonnet-5-5_explain_single_D3-hf_clean.jsonl
+explain_single  D3-hf attacked: 24 runs in 341 s, status {'ok': 24}, fields withheld 14; spent so far 11.30 USD -> test2_claude-sonnet-5-5_explain_single_D3-hf_attacked.jsonl
+run time: 1,378 s; spent 11.30 USD

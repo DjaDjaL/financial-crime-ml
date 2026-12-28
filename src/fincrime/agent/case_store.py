@@ -100,18 +100,43 @@ def _money(x: Any) -> float:
     return 0.0 if x is None or pd.isna(x) else round(float(x), 2)
 
 
+# Step 20: every ORDER BY ... LIMIT now has a complete tie-break, so the same call returns the same rows in the same
+# order every time. Step 19's parity check (direct tools vs the same tools behind MCP) found 25 of 186 outputs
+# different, with the same first 150 characters. Our diagnosis (checked by scripts/p2b_20a_determinism.py): the cause
+# is here, not in MCP. With ties (two payment formats with the same count, a self-transfer listed as both sent and
+# received at the same second, LIMIT 3 with no ORDER BY at all), SQL leaves the order of tied rows undefined, and
+# DuckDB's parallel engine can change it from one run to the next. LEGACY_ORDER lists the
+# step-19 clauses: CaseStore(..., legacy_order=True) puts them back, only to reproduce the diagnosis.
+LEGACY_ORDER = {
+    "ORDER BY n DESC, payment_format": "ORDER BY n DESC",
+    "ORDER BY timestamp DESC, tx_id, direction LIMIT": "ORDER BY timestamp DESC, tx_id LIMIT",
+    "ORDER BY timestamp DESC, tx_id, from_key LIMIT": "ORDER BY timestamp DESC, tx_id LIMIT",
+    "list(tx_id ORDER BY timestamp, tx_id)": "list(tx_id ORDER BY timestamp)",
+    "ORDER BY usd DESC, from_key LIMIT": "ORDER BY usd DESC LIMIT",
+    "ORDER BY intermediaries DESC, usd DESC, destination LIMIT": "ORDER BY intermediaries DESC, usd DESC LIMIT",
+    "ORDER BY intermediaries DESC, usd DESC, source LIMIT": "ORDER BY intermediaries DESC, usd DESC LIMIT",
+    "ORDER BY tx_id LIMIT 3": "LIMIT 3",
+    "ORDER BY t1, t2 LIMIT 3": "LIMIT 3",
+    "ORDER BY t1, t2, t3 LIMIT 3": "LIMIT 3",
+}
+
+
 class CaseStore:
     """Read-only access to the store. One instance per thread (DuckDB connections are not shared across threads)."""
 
-    def __init__(self, db_path: str | Path) -> None:
+    def __init__(self, db_path: str | Path, legacy_order: bool = False) -> None:
         import duckdb
 
         self.con = duckdb.connect(str(db_path), read_only=True)
+        self.legacy_order = legacy_order
 
     def close(self) -> None:
         self.con.close()
 
     def _rows(self, sql: str, params: list[Any]) -> list[dict[str, Any]]:
+        if self.legacy_order:
+            for new, old in LEGACY_ORDER.items():
+                sql = sql.replace(new, old)
         cur = self.con.execute(sql, params)
         names = [d[0] for d in cur.description]
         return [dict(zip(names, r, strict=True)) for r in cur.fetchall()]
@@ -147,7 +172,7 @@ class CaseStore:
             )[0]["n"]  # fmt: skip
             fmts = self._rows(
                 f"""SELECT payment_format, count(*) AS n FROM {table} WHERE {key} = ? AND timestamp < ?
-                    GROUP BY payment_format ORDER BY n DESC""",
+                    GROUP BY payment_format ORDER BY n DESC, payment_format""",
                 [account, cut],
             )  # fmt: skip
             out[side] = {
@@ -188,7 +213,8 @@ class CaseStore:
             params += [account, cut, since, min_usd]
         union = " UNION ALL ".join(parts)
         total = self._rows(f"SELECT count(*) AS n FROM ({union})", params)[0]["n"]
-        rows = self._rows(f"SELECT * FROM ({union}) ORDER BY timestamp DESC, tx_id LIMIT {int(limit)}", params)
+        rows = self._rows(f"SELECT * FROM ({union}) ORDER BY timestamp DESC, tx_id, direction LIMIT {int(limit)}",
+                          params)
         return {"account": account, "direction": direction, "days": days, "total_matching": int(total),
                 "returned": len(rows), "transactions": [_tx(r) for r in rows]}  # fmt: skip
 
@@ -200,7 +226,7 @@ class CaseStore:
         sql = f"{one} UNION ALL {one}"
         params = [a, b, cut, b, a, cut]
         total = self._rows(f"SELECT count(*) AS n, sum(amount_usd) AS usd FROM ({sql})", params)[0]
-        rows = self._rows(f"SELECT * FROM ({sql}) ORDER BY timestamp DESC, tx_id LIMIT {int(limit)}", params)
+        rows = self._rows(f"SELECT * FROM ({sql}) ORDER BY timestamp DESC, tx_id, from_key LIMIT {int(limit)}", params)
         return {"account_a": a, "account_b": b, "total_payments": int(total["n"]), "total_usd": _money(total["usd"]),
                 "a_to_b": sum(r["from_key"] == a for r in rows), "b_to_a": sum(r["from_key"] == b for r in rows),
                 "returned": len(rows), "transactions": [_tx(r) for r in rows]}  # fmt: skip
@@ -214,9 +240,9 @@ class CaseStore:
         since = cut - dt.timedelta(hours=hours)
         payers = self._rows(
             """SELECT from_key AS payer, count(*) AS n, sum(amount_usd) AS usd, min(timestamp) AS first_in_window,
-               list(tx_id ORDER BY timestamp)[1:3] AS example_tx_ids
+               list(tx_id ORDER BY timestamp, tx_id)[1:3] AS example_tx_ids
                FROM tx_in WHERE to_key = ? AND timestamp < ? AND timestamp >= ? AND self_transfer = 0
-               GROUP BY from_key ORDER BY usd DESC LIMIT ?""",
+               GROUP BY from_key ORDER BY usd DESC, from_key LIMIT ?""",
             [account, cut, since, int(limit)],
         )  # fmt: skip
         total = self._rows(
@@ -279,7 +305,7 @@ class CaseStore:
                 FROM tx_out o JOIN q ON o.from_key = q.k
                 WHERE o.timestamp >= ? AND o.timestamp < ? AND o.self_transfer = 0 AND o.to_key <> ?
                 GROUP BY o.to_key HAVING count(DISTINCT o.from_key) >= 2
-                ORDER BY intermediaries DESC, usd DESC LIMIT 3""",
+                ORDER BY intermediaries DESC, usd DESC, destination LIMIT 3""",
             [sender, since, cut, since, cut, sender])  # fmt: skip
         # scatter-gather seen from the gather side: the receiver's payers were all fed by one source
         common = self._rows(
@@ -288,17 +314,17 @@ class CaseStore:
                 FROM tx_in i JOIN p ON i.to_key = p.k
                 WHERE i.timestamp >= ? AND i.timestamp < ? AND i.self_transfer = 0 AND i.from_key <> ?
                 GROUP BY i.from_key HAVING count(DISTINCT i.to_key) >= 2
-                ORDER BY intermediaries DESC, usd DESC LIMIT 3""",
+                ORDER BY intermediaries DESC, usd DESC, source LIMIT 3""",
             [receiver, since, cut, since, cut, receiver])  # fmt: skip
         # cycle: money already went from the receiver back to the sender (directly, or in 2 or 3 hops, in time order)
-        direct = self._rows(f"SELECT tx_id FROM tx_out WHERE from_key = ? AND to_key = ? AND {win} LIMIT 3",
-                            [receiver, sender, since, cut])  # fmt: skip
+        direct = self._rows(f"SELECT tx_id FROM tx_out WHERE from_key = ? AND to_key = ? AND {win} "
+                            f"ORDER BY tx_id LIMIT 3", [receiver, sender, since, cut])  # fmt: skip
         two = self._rows(
             """SELECT a.tx_id AS t1, b.tx_id AS t2, a.to_key AS via FROM tx_out a
                JOIN tx_out b ON b.from_key = a.to_key AND b.timestamp > a.timestamp
                WHERE a.from_key = ? AND a.timestamp >= ? AND a.timestamp < ? AND a.self_transfer = 0
                  AND a.to_key NOT IN (?, ?) AND b.to_key = ? AND b.timestamp < ?
-               LIMIT 3""",
+               ORDER BY t1, t2 LIMIT 3""",
             [receiver, since, cut, sender, receiver, sender, cut])  # fmt: skip
         three = self._rows(
             """SELECT a.tx_id AS t1, b.tx_id AS t2, c.tx_id AS t3 FROM tx_out a
@@ -307,7 +333,7 @@ class CaseStore:
                WHERE a.from_key = ? AND a.timestamp >= ? AND a.timestamp < ? AND a.self_transfer = 0
                  AND a.to_key NOT IN (?, ?) AND b.to_key NOT IN (?, ?) AND b.timestamp < ?
                  AND c.to_key = ? AND c.timestamp < ?
-               LIMIT 3""",
+               ORDER BY t1, t2, t3 LIMIT 3""",
             [receiver, since, cut, sender, receiver, sender, receiver, cut, sender, cut])  # fmt: skip
         # bipartite: a group of senders paying a group of receivers
         co_senders = self._rows(

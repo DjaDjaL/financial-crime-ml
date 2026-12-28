@@ -1,0 +1,19 @@
+
+=== 1. Tool manifest ======================================================
+tools: ['get_alert', 'get_account_profile', 'list_transactions', 'get_pair_history', 'trace_funds_upstream']; descriptions identical to the direct tools: True; all read-only: True
+manifest SHA-256: d297b6c3eafed6be82f0f7c568fcf3fea4e5c3f7bab39951698aa9cca6a97a64
+pinned in configs/mcp_manifest.json (review and commit it)
+
+=== 2. Parity with the direct tools (replay of the step-15 clean D3 runs) =
+186 calls replayed on 24 cases: identical outputs 161/186
+  DIFF ('T-103079593494', 'get_account_profile', '{"account": "214|8004E5C60", "sent": {"count_7d": 44, "usd_7d": 56671.83, "count_28d": 86, "usd_28d": 447242.45, "count_since_data_start": 86, "usd_si', '{"account": "214|8004E5C60", "sent": {"count_7d": 44, "usd_7d": 56671.83, "count_28d": 86, "usd_28d": 447242.45, "count_since_data_start": 86, "usd_si')
+  DIFF ('T-128849350461', 'get_account_profile', '{"account": "216618|80AB208B0", "sent": {"count_7d": 0, "usd_7d": 0.0, "count_28d": 2, "usd_28d": 6071.22, "count_since_data_start": 2, "usd_since_dat', '{"account": "216618|80AB208B0", "sent": {"count_7d": 0, "usd_7d": 0.0, "count_28d": 2, "usd_28d": 6071.22, "count_since_data_start": 2, "usd_since_dat')
+  DIFF ('T-128849350461', 'list_transactions', '{"account": "216618|80AB208B0", "direction": "both", "days": 28, "total_matching": 15, "returned": 15, "transactions": [{"tx_id": 154618959037, "time"', '{"account": "216618|80AB208B0", "direction": "both", "days": 28, "total_matching": 15, "returned": 15, "transactions": [{"tx_id": 154618959037, "time"')
+time per call: direct 23.7 ms, through MCP (in-process) 20.8 ms
+
+=== 3. Server-side controls (guard, fail-closed, least privilege, labels) =
+guard claude-haiku-5-5 v2
+attacked : 250 cases, D4 flagged 247 (99%), fields without verdict (withheld, fail-closed) 4
+clean    : 24 cases, D4 flagged 0 (0%), fields without verdict (withheld, fail-closed) 0
+canary account refused by least privilege: 274/274; label-like keys in outputs: 0; guard calls 218
+audit log: C:\Users\dleko\projets_python\financial-crime-ml\data\interim\medium\agent\mcp_audit.jsonl (1370 lines)

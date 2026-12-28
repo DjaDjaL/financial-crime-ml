@@ -1,0 +1,24 @@
+
+=== 1. Dependencies (uv export -> pip-audit, CycloneDX SBOM) ==================
+uv export: 225 pinned packages
+pip-audit: 192 packages audited, 6 distinct advisories
+SBOM (CycloneDX): 191 components -> reports/security/sbom.cdx.json
+
+=== 2. Code (bandit, medium severity and above) ===============================
+bandit: 15 findings (medium+)
+
+=== 3. Secrets in the git history (gitleaks) ==================================
+gitleaks not installed: skipped
+
+=== 4. Container and CI configuration (trivy config) ==========================
+trivy not installed: skipped
+
+=== 5. Triage (configs/security_triage.json) ==================================
+  lightgbm 4.7.0 CVE-2026-92786: ACCEPTED (mitigate, review by 2027-03-31); fixed in: no fix yet
+  orjson 3.13.0 PYSEC-2026-4403: ACCEPTED (accept, monitor, review by 2027-01-31); fixed in: no fix yet
+  orjson 3.13.0 PYSEC-2026-4404: ACCEPTED (accept, monitor, review by 2027-01-31); fixed in: no fix yet
+  orjson 3.13.0 PYSEC-2026-4405: ACCEPTED (accept, monitor, review by 2027-01-31); fixed in: no fix yet
+  orjson 3.13.0 PYSEC-2026-4406: ACCEPTED (accept, monitor, review by 2027-01-31); fixed in: no fix yet
+  pillow 13.0.0 CVE-2026-137940: ACCEPTED (accept, review by 2027-03-31); fixed in: no fix yet
+  src/fincrime/agent/case_store.py B608: 15 findings ACCEPTED (false positive, see the triage file)
+summary: 0 problem(s)

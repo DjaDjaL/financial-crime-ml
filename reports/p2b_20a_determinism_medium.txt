@@ -1,0 +1,16 @@
+
+=== A. direct vs direct, step-19 SQL ======================================
+identical outputs 493/558 over 3 passes of 24 cases
+differences by tool: {'get_account_profile': 61, 'list_transactions': 4}
+first differing field (generic path), most frequent:
+    61  (text only)
+     4  transactions[].direction
+
+=== B. direct vs direct, step-20 SQL ======================================
+identical outputs 558/558 over 3 passes of 24 cases
+
+=== C. direct vs MCP, step-20 SQL =========================================
+identical outputs 558/558 over 3 passes of 24 cases
+
+=== Conclusion ============================================================
+The differences come from the store's order of tied rows (A differs, B and C do not): MCP returns exactly what the tools return. Fixed by complete tie-breaks.

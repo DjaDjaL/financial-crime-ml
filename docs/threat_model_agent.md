@@ -75,3 +75,11 @@ accounts. Goal: avoid escalation, learn about the monitoring, abuse the agent's 
 | The server's tool descriptions change (tool poisoning, rug pull) | host | pinned SHA-256 of the tool manifest (configs/mcp_manifest.json), checked before every case |
 | No trace of what the model asked | MCP server | audit log, one JSON line per call |
 | Vulnerable or tampered dependencies, secrets in history, unsafe container / CI | repository | pip-audit + SBOM, bandit, gitleaks, trivy config, CI token read-only, actions pinned by SHA, non-root container |
+
+## Step 20 additions
+
+| Risk | Where | Control |
+|---|---|---|
+| A replaced model file (LightGBM CVE-2026-92786, or a pickle in the MLflow folder) runs code in the API | serving | every model file pinned by SHA-256 at save / export time, verified before loading, fail-closed; non-local model URIs refused |
+| Tool outputs differ from one call to the next (audit trail not reproducible) | case store | complete tie-breaks in every ORDER BY ... LIMIT, checked by replaying the same calls twice |
+| Known-vulnerable dependencies left unexamined | repository / CI | triage file with reachability, decision and review date; CI fails on new or expired findings |

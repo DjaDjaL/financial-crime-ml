@@ -25,9 +25,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
-      - name: dependencies with known vulnerabilities (pip-audit on the locked environment)
-        run: |
-          uv export --all-extras --format requirements-txt --no-emit-project -o requirements_locked.txt
-          uvx pip-audit --require-hashes --disable-pip -r requirements_locked.txt
-      - name: static analysis of the code (bandit, medium severity and above)
-        run: uvx bandit -r src scripts -ll
+      # step 20: one script runs pip-audit, bandit (and gitleaks / trivy when installed) and compares every finding
+      # with configs/security_triage.json: the job fails on a NEW finding or on an accepted one past its review date
+      - name: security scan against the triage file
+        run: uv run --no-project python scripts/security_scan.py --ci

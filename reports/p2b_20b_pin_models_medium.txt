@@ -1,0 +1,14 @@
+
+=== 1. Pin every model folder =============================================
+fraud_scorer: 2 files (7.3 MB) pinned in artifact_manifest.json, verified
+fraud_scorer_mlflow: 9 files (8.7 MB) pinned in artifact_manifest.json, verified
+
+=== 2. Tamper tests on a copy =============================================
+fraud_scorer:
+  one bit changed in booster.txt: refused - model folder fraud_scorer does not match its manifest: changed ['booster.txt'], missing [], added []
+  a file added: refused - model folder fraud_scorer does not match its manifest: changed [], missing [], added ['extra.pkl']
+  no manifest: refused - no artifact_manifest.json in fraud_scorer: refusing to load an unpinned model (pin it with scripts/p2b_20b_pin_models.py, or set MODEL_ALLOW_UNPINNED=1 locally)
+fraud_scorer_mlflow:
+  one bit changed in artifacts/booster.txt: refused - model folder fraud_scorer_mlflow does not match its manifest: changed ['artifacts/booster.txt'], missing [], added []
+  a file added: refused - model folder fraud_scorer_mlflow does not match its manifest: changed [], missing [], added ['extra.pkl']
+  no manifest: refused - no artifact_manifest.json in fraud_scorer_mlflow: refusing to load an unpinned model (pin it with scripts/p2b_20b_pin_models.py, or set MODEL_ALLOW_UNPINNED=1 l

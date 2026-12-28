@@ -137,12 +137,18 @@ class FraudScorer:
         folder.mkdir(parents=True, exist_ok=True)
         self.booster.save_model(str(folder / BOOSTER_FILE))
         (folder / CONFIG_FILE).write_text(json.dumps(asdict(self.config), indent=1), encoding="utf-8")
+        from fincrime.serving.integrity import write_manifest
+
+        write_manifest(folder)  # step 20: the producer pins the hashes of what it wrote
 
     @classmethod
     def load(cls, folder: str | Path) -> FraudScorer:
         import lightgbm as lgb
 
+        from fincrime.serving.integrity import verify
+
         folder = Path(folder)
+        verify(folder)  # step 20: refuse a booster file that is not the one that was saved (fail-closed)
         config = ScorerConfig(**json.loads((folder / CONFIG_FILE).read_text(encoding="utf-8")))
         return cls(lgb.Booster(model_file=str(folder / BOOSTER_FILE)), config)
 

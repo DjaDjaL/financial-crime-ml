@@ -45,7 +45,8 @@ def chow(q: np.ndarray) -> np.ndarray:
 
 
 def h(alert_id: str) -> int:
-    return int(hashlib.sha1(alert_id.encode()).hexdigest()[:8], 16)
+    # a stable pseudo-random number, not security: says so to the reader and to bandit (B324)
+    return int(hashlib.sha1(alert_id.encode(), usedforsecurity=False).hexdigest()[:8], 16)
 
 
 def contributions(model, frame: pd.DataFrame, n_feat: int, n_class: int) -> np.ndarray:

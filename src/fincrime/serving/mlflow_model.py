@@ -79,6 +79,9 @@ def save_local_copy(folder: str, target: str) -> None:
     mlflow.pyfunc.save_model(path=target, python_model=FraudScorerModel(),
                              artifacts={"booster": f"{folder}/{BOOSTER_FILE}", "config": f"{folder}/{CONFIG_FILE}"},
                              pip_requirements=["lightgbm", "pandas", "numpy", "scikit-learn", "pyyaml"])
+    from fincrime.serving.integrity import write_manifest
+
+    write_manifest(target)  # step 20: the API refuses an MLflow folder whose files do not match these hashes
 
 
 def load(uri: str):

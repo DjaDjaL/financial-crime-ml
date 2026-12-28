@@ -1,0 +1,59 @@
+=== lightgbm ============================================================
+1. required by (uv tree --invert):
+   lightgbm v4.7.0
+   └── financial-crime-ml v0.0.1
+2. imported by our code: 9 line(s)
+   src/fincrime/fraud/models.py:128: import lightgbm as lgb  # imported here so the rest of the package works without LightGBM installed
+   src/fincrime/serving/mlflow_model.py:38: import lightgbm as lgb
+   src/fincrime/serving/scorer.py:146: import lightgbm as lgb
+   scripts/p2a_05_calibration_decision_shap.py:92: import lightgbm as lgb
+   scripts/p2a_08_serve_and_monitor.py:74: import lightgbm as lgb
+   scripts/p2b_03_features_models_spark.py:36: import lightgbm as lgb  # noqa: E402
+   scripts/p2b_04_graph_features_spark.py:34: import lightgbm as lgb  # noqa: E402
+   scripts/p2b_06_final_model.py:32: import lightgbm as lgb  # noqa: E402
+   scripts/p2b_13_typology.py:36: import lightgbm as lgb
+3. calls to the functions named in the advisory: 13 line(s)
+   src/fincrime/aml/final_model.py:7: pushed the score up the most, from LightGBM's own TreeSHAP values (`predict(..., pred_contrib=True)`
+   src/fincrime/fraud/explain.py:14: LightGBM implements it natively: booster.predict(X, pred_contrib=True). The `shap` library would giv
+   src/fincrime/fraud/explain.py:69: contrib = booster.predict(x, pred_contrib=True, num_iteration=booster.best_iteration)
+   src/fincrime/serving/integrity.py:5: predict(pred_contrib=True)). There is no fixed release yet. And the default model of the API is an M
+   src/fincrime/serving/mlflow_model.py:43: self.scorer = FraudScorer(lgb.Booster(model_file=context.artifacts["booster"]), config)
+   src/fincrime/serving/scorer.py:153: return cls(lgb.Booster(model_file=str(folder / BOOSTER_FILE)), config)
+   src/fincrime/serving/scorer.py:208: contrib = self.booster.predict(matrix, pred_contrib=True)[:, :-1]
+   scripts/p2a_05_calibration_decision_shap.py:100: booster = lgb.Booster(model_file=str(repo_path(MODEL)))
+   scripts/p2a_08_serve_and_monitor.py:80: booster = lgb.Booster(model_file=str(repo_path(MODEL)))
+   scripts/p2b_06_final_model.py:185: contrib = model.predict(X, pred_contrib=True)  # one column per feature + base value, in log-odds
+   scripts/p2b_07a_case_store.py:54: contrib = model.predict(mf.to_lgbm_frame(x, feats, cats), pred_contrib=True)
+   scripts/p2b_12a_defer_setup.py:61: c = model.predict(mf.to_lgbm_frame(x, feats, cats), pred_contrib=True)[:, : len(feats)]
+   scripts/p2b_14a_explain_setup.py:54: c = model.predict(frame, pred_contrib=True)
+=== orjson ============================================================
+1. required by (uv tree --invert):
+   orjson v3.13.0
+   ├── langgraph-sdk v0.4.14
+   │   └── langgraph v1.2.25
+   │       └── financial-crime-ml v0.0.1 (extra: agent)
+   └── langsmith v0.16.9
+       └── langchain-core v1.9.2
+           ├── langgraph v1.2.25
+           │   └── financial-crime-ml v0.0.1 (extra: agent)
+           ├── langgraph-checkpoint v4.3.2
+           │   ├── langgraph v1.2.25 (*)
+           │   └── langgraph-prebuilt v1.1.3
+           │       └── langgraph v1.2.25 (*)
+           ├── langgraph-prebuilt v1.1.3 (*)
+           └── langgraph-sdk v0.4.14
+               └── langgraph v1.2.25 (*)
+   (*) Package tree already displayed
+2. imported by our code: 0 line(s)
+3. calls to the functions named in the advisory: 0 line(s)
+=== pillow ============================================================
+1. required by (uv tree --invert):
+   pillow v13.0.0
+   ├── matplotlib v3.11.2
+   │   └── mlflow v3.18.0
+   │       └── financial-crime-ml v0.0.1
+   └── streamlit v1.68.0
+       └── financial-crime-ml v0.0.1 (extra: serving)
+2. imported by our code: 0 line(s)
+3. calls to the functions named in the advisory: 1 line(s)
+   scripts/security_reachability.py:28: "pillow": [r"ImageMath", r"Image\.open\("],

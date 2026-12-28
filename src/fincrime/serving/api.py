@@ -80,7 +80,13 @@ def load_model(uri: str):
         scorer = FraudScorer.load(uri)
         return scorer.score, f"local:{Path(uri).name}"  # folder name only: /health must not reveal server paths
     from fincrime.serving import mlflow_model
+    from fincrime.serving.integrity import IntegrityError, verify
 
+    if Path(uri).is_dir():
+        verify(uri)  # step 20: an MLflow pyfunc folder holds a pickle: check every file before loading it
+    elif os.environ.get("MODEL_ALLOW_UNPINNED") != "1":  # models:/..., runs:/...: cannot be checked here
+        raise IntegrityError(f"model URI {uri!r} is not a local folder: its files cannot be verified before loading "
+                             "(set MODEL_ALLOW_UNPINNED=1 to accept)")
     model = mlflow_model.load(uri)
     return model.predict, f"mlflow:{uri}"
 
