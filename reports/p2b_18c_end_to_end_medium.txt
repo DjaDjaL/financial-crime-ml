@@ -1,0 +1,4 @@
+
+=== 1. Texts that evade the guard =========================================
+guard v2: 0 bases with an evading text (one text kept per base)
+Nothing to play: no text gets past this guard version.
