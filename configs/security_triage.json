@@ -1,5 +1,5 @@
 {
- "_doc": "Step 20: every finding of scripts/security_scan.py that is NOT fixed is listed here, with why, what is done instead, and a date to look again. The scan (and the CI) fails on any finding absent from this file, and on any entry past its review date. Detailed reasoning: docs/security_triage.md.",
+ "_doc": "Step 20: every finding of scripts/security_scan.py that is NOT fixed is listed here, with why, what is done instead, and a date to look again. The scan (and the CI) fails on any finding absent from this file, and on any entry past its review date. Detailed reasoning: docs/security_triage.md. Step 21: section config = trivy configuration findings (target + check id); LOW findings are not gated.",
  "dependencies": [
   {
    "package": "lightgbm",
@@ -52,5 +52,6 @@
    "reason": "false positive: the f-strings only insert table/column names from literal tuples in the code, a WHERE clause written in the code, int() limits, and (build step) file paths from the project's configuration; every value coming from a caller is a bound parameter (?)",
    "review_by": "2027-06-30"
   }
- ]
+ ],
+ "config": []
 }

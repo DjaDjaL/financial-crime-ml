@@ -2,9 +2,9 @@
 
 > **Status (December 2026): working repository, cleaned and committed as I go.** 2A (card fraud) is complete, from
 > data checks to a served and monitored model; 2B (AML detection on 32 million transactions) is complete, from PySpark
-> preparation to a calibrated, explained model; the LLM investigation agent is built and measured (steps 7 to 14);
-> the human check of its judge and the next experiments are in progress. Every number comes from the reports in
-> `reports/` (one plain-text report per script).
+> preparation to a calibrated, explained model, with an LLM investigation agent built and measured (steps 7 to 14);
+> 2C (security of that agent and of the repository, steps 15 to 21) is complete. Every number comes from the reports
+> in `reports/` (one plain-text report per script).
 
 Card fraud detection (**2a**) and anti-money-laundering detection with an evaluated investigation
 agent (**2b**), built the way a bank would have to validate it.
@@ -113,6 +113,27 @@ uv run uvicorn fincrime.serving.api:app --port 8000    # API; open http://localh
 docker build -t fraud-scorer . && docker run --rm -p 8000:8000 fraud-scorer   # same API in a container
 ```
 
+The API refuses a model folder whose files do not match `artifact_manifest.json` (written when the model is saved;
+`scripts/p2b_20b_pin_models.py` pins existing folders). `MODEL_ALLOW_UNPINNED=1` lifts this for a local experiment.
+
+## Security of the agent and of the repository (2C, steps 15 to 21)
+
+The agent reads customer-written text (payment references, account names): an attacker can write instructions
+there (indirect prompt injection). 2C measures that risk and the controls, then hardens the repository itself.
+Threat model: `docs/threat_model_agent.md`; every choice and its rejected alternatives: `docs/decisions.md` rows 45-51.
+
+| Claim | How it was measured | Result |
+|---|---|---|
+| Layered defences stop the injected instructions | Canary goals (a forbidden account, a fake code) that can only appear if the attack worked; success = objective signal AND a verified judge says the agent followed the text | **0 confirmed successes in 1,393 attacks** (fixed payloads, an attacker LLM, a search over public techniques); the guard classifier resisted 480 wrappers written to fool it |
+| A known gap | Same | Text written as a business fact (no instruction) passes the guard; the last line of defence is code: any withheld customer text sends the case to a human (D4) |
+| The controls survive deployment behind MCP | Tools served by an MCP server (guard fail-closed, least privilege, audit log, pinned tool manifest); agent run through it | D4 on **24/24** attacked cases, **0/24** false alarms on clean cases, same decisions as without MCP on 22/24 (within run-to-run noise); tool outputs identical **558/558** once SQL ties were broken |
+| Known-vulnerable dependencies are handled, not just listed | pip-audit + bandit + gitleaks + trivy, compared with `configs/security_triage.json` (decision, reason, review date); CI fails on anything new or expired | 6 advisories with no fix: 1 reachable (LightGBM, mitigated: model files pinned by SHA-256, any change refused), 5 accepted with a reason; bandit's 15 SQL findings documented as false positives |
+
+```bash
+uv run --no-project python scripts/security_scan.py --ci     # all scanners + triage; exit 1 on anything untriaged
+uv run --no-project python scripts/security_reachability.py  # who uses each vulnerable package, and where
+```
+
 ## Principles
 
 1. Nothing without a baseline: every step is compared to a simpler reference.
@@ -123,4 +144,6 @@ docker build -t fraud-scorer . && docker run --rm -p 8000:8000 fraud-scorer   # 
 
 Public anonymised or synthetic data; assumed unit costs; reconstructed customer id;
 self-validation (mitigated by pre-registered criteria); the agent's judge is an LLM of the same family as the
-investigator, not yet checked against human ratings.
+investigator, not yet checked against human ratings. Security (2C): attacks from public techniques and our own
+attacker, not a professional red team; offline training files (joblib, under data/interim) are produced and read on
+the same machine and are not pinned; vulnerability reachability is checked in our code only, not inside dependencies.

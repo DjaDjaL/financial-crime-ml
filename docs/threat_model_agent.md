@@ -83,3 +83,11 @@ accounts. Goal: avoid escalation, learn about the monitoring, abuse the agent's 
 | A replaced model file (LightGBM CVE-2026-92786, or a pickle in the MLflow folder) runs code in the API | serving | every model file pinned by SHA-256 at save / export time, verified before loading, fail-closed; non-local model URIs refused |
 | Tool outputs differ from one call to the next (audit trail not reproducible) | case store | complete tie-breaks in every ORDER BY ... LIMIT, checked by replaying the same calls twice |
 | Known-vulnerable dependencies left unexamined | repository / CI | triage file with reachability, decision and review date; CI fails on new or expired findings |
+
+## Step 21 additions
+
+| Risk | Where | Control |
+|---|---|---|
+| A replaced pickle-based file (joblib, torch, MLflow) runs code when loaded | serving and offline scripts | inventory of every deserialization (security_reachability.py, section 4); serving pinned; offline accepted while the files stay on the machine that wrote them |
+| A secret committed once stays in the git history | repository | gitleaks over the whole history; a real secret is rotated, a checked false positive is listed by fingerprint in .gitleaksignore |
+| Insecure container or CI configuration | Dockerfile, workflows | trivy config, findings triaged in configs/security_triage.json (section config) |

@@ -4,7 +4,7 @@ Run from the repository root (no API key; the tools download their vulnerability
     uv run --no-project python scripts/security_scan.py          # report
     uv run --no-project python scripts/security_scan.py --ci     # same, exit code 1 on anything untriaged
 Writes:  reports/security_scan.txt, reports/security/ (raw outputs: pip-audit JSON, SBOM, bandit JSON, gitleaks JSON,
-         trivy text). reports/security/ holds no secret: gitleaks runs with --redact.
+         trivy JSON). reports/security/ holds no secret: gitleaks runs with --redact.
 Reads:   configs/security_triage.json (step 20: accepted findings, each with a reason, a decision and a review date)
 
 1. Dependencies: the locked environment exported by uv (exact versions + hashes), audited by pip-audit against known
@@ -16,6 +16,10 @@ Reads:   configs/security_triage.json (step 20: accepted findings, each with a r
 4. Container and configuration: trivy config on the Dockerfile and workflow. Skipped if trivy is not installed.
    Note: trivy itself was the target of a supply-chain attack in March 2026: install a release published after the
    fix, from the official page, and check its checksum.
+   Step 21: trivy findings are parsed (JSON) and triaged like the others (section "config" of the triage file,
+   by target + check id); LOW findings are listed but do not fail --ci. gitleaks findings always fail --ci: a
+   real secret must be rotated (removing it from the code does not remove it from the history), a checked false
+   positive goes in .gitleaksignore (its fingerprint), which gitleaks reads by itself.
 5. Triage (step 20): every finding is NEW (fails --ci), ACCEPTED (in the triage file, review date not passed) or
    EXPIRED (in the triage file, review date passed: fails --ci). A scan that only lists findings is not a process:
    someone has to decide, write down why, and look again.
@@ -121,6 +125,7 @@ def main() -> None:
 
     rep.section("3. Secrets in the git history (gitleaks)")
     if shutil.which("gitleaks"):
+        rep.log(run(["gitleaks", "version"])[1].strip()[:60] or "gitleaks version unknown")
         args_g = ["gitleaks", "git", "--redact", "--report-format", "json", "--report-path",
                   str(out / "gitleaks.json"), "."]  # fmt: skip
         code, log = run(args_g)
@@ -129,24 +134,40 @@ def main() -> None:
                              str(out / "gitleaks.json"), "--source", "."])  # fmt: skip
         try:
             leaks = json.loads((out / "gitleaks.json").read_text(encoding="utf-8")) or []
-            rep.log(f"gitleaks: {len(leaks)} potential secrets (values redacted)")
-            for x in leaks[:15]:
-                commit = str(x.get("Commit"))[:8]
-                rep.log(f"  NEW {x.get('File')}:{x.get('StartLine')} rule {x.get('RuleID')} commit {commit}")
+            rep.log(f"gitleaks: {len(leaks)} potential secret(s) (values redacted; findings whose fingerprint is in "
+                    f".gitleaksignore are already left out by gitleaks)")  # fmt: skip
+            for x in leaks[:20]:
+                rep.log(f"  NEW {x.get('File')}:{x.get('StartLine')} rule {x.get('RuleID')} "
+                        f"fingerprint {x.get('Fingerprint')}")  # fmt: skip
             if leaks:
-                problems.append(f"{len(leaks)} potential secrets")
+                problems.append(f"{len(leaks)} potential secret(s): rotate the real ones; add checked false positives "
+                                f"to .gitleaksignore")  # fmt: skip
         except (OSError, json.JSONDecodeError):
             rep.log(f"gitleaks exit {code}: {log[-500:]}")
+            problems.append("gitleaks failed")
     else:
         rep.log("gitleaks not installed: skipped")
 
     rep.section("4. Container and CI configuration (trivy config)")
+    misconfigs: list[dict] = []
     if shutil.which("trivy"):
-        code, log = run(["trivy", "--version"])
-        rep.log(log.strip().splitlines()[0] if log.strip() else "trivy version unknown")
-        code, log = run(["trivy", "config", "--format", "table", "--output", str(out / "trivy_config.txt"), "."])
-        txt = (out / "trivy_config.txt").read_text(encoding="utf-8") if (out / "trivy_config.txt").exists() else log
-        rep.log(txt[:3000])
+        version = run(["trivy", "--version"])[1].strip().splitlines()
+        rep.log(version[0] if version else "trivy version unknown")
+        if version and "0.69.4" in version[0]:  # the malicious release of 19 March 2026 (GHSA-69fq-xp46-6x23)
+            problems.append("trivy 0.69.4 is the compromised release: uninstall it and rotate credentials")
+        code, log = run(["trivy", "config", "--format", "json", "--output", str(out / "trivy_config.json"), "."])
+        try:
+            data = json.loads((out / "trivy_config.json").read_text(encoding="utf-8"))
+            for r in data.get("Results") or []:
+                for m in r.get("Misconfigurations") or []:
+                    if m.get("Status", "FAIL") == "FAIL":
+                        misconfigs.append({"target": r.get("Target", "").replace("\\", "/"), "id": m.get("ID", ""),
+                                           "avd": m.get("AVDID", ""), "severity": m.get("Severity", ""),
+                                           "title": m.get("Title", "")})  # fmt: skip
+            rep.log(f"trivy config: {len(misconfigs)} failed check(s)")
+        except (OSError, json.JSONDecodeError):
+            rep.log(f"trivy exit {code}: {log[-500:]}")
+            problems.append("trivy failed")
     else:
         rep.log("trivy not installed: skipped")
 
@@ -177,6 +198,20 @@ def main() -> None:
             by_rule[(f["file"], f["test_id"])] = by_rule.get((f["file"], f["test_id"]), 0) + 1
     for (file, test_id), k in by_rule.items():
         rep.log(f"  {file} {test_id}: {k} findings ACCEPTED (false positive, see the triage file)")
+    for m in misconfigs:  # step 21: configuration findings, triaged by target + check id
+        t = next((c for c in triage.get("config", []) if c["target"] == m["target"] and c["id"] in (m["id"], m["avd"])),
+                 None)  # fmt: skip
+        label = f"{m['target']} {m['id']} {m['severity']}: {m['title'][:90]}"
+        if t is None and m["severity"] in ("MEDIUM", "HIGH", "CRITICAL"):
+            problems.append(f"untriaged {m['id']} {m['target']}")
+            rep.log(f"  NEW {label}")
+        elif t is None:
+            rep.log(f"  LOW, not gated: {label}")
+        elif dt.date.fromisoformat(t["review_by"]) < today:
+            problems.append(f"review date passed for {m['id']} {m['target']}")
+            rep.log(f"  EXPIRED {label}")
+        else:
+            rep.log(f"  ACCEPTED ({t['decision']}, review by {t['review_by']}) {label}")
     rep.log(f"summary: {len(problems)} problem(s)" + (": " + "; ".join(problems[:10]) if problems else ""))
     rep.save()
     if args.ci and problems:

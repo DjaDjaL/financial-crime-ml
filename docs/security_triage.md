@@ -30,7 +30,32 @@ involved. The same integrity check covers it (every file of the folder is pinned
 | B324, `scripts/p2b_14a_explain_setup.py` (SHA-1) | **Fixed**: the hash only draws a stable pseudo-random number; marked `usedforsecurity=False`. |
 | B310 x2, `scripts/pin_actions.py` (urlopen) | **Fixed**: only `https://api.github.com/` URLs are opened; certificates from certifi. |
 
-## Not run yet
+## Reachability, second pass (step 21)
 
-gitleaks (secrets in the git history) and trivy (Dockerfile / workflow configuration) are optional in the scan and
-were not installed on the development machine; the scan says so instead of reporting "0 findings".
+Step 20's text search counted 13 LightGBM "calls", some of them in docstrings, and matched this repository's own
+pattern list for Pillow. `scripts/security_reachability.py` now parses the code (Python's `ast`): real imports and
+real calls only, each tagged **serving** (the API) or **offline** (training and analysis scripts we run ourselves).
+
+- LightGBM: the serving calls (load a text model, SHAP contributions) all run after `serving/integrity.verify`.
+  The offline ones load `data/interim/lgbm_final.txt` (p2a_05, p2a_08) or predict with a model trained in memory.
+- orjson: reached only through LangChain / LangSmith / LangGraph (extra `agent`); our code never imports it.
+- Pillow: through matplotlib (via mlflow) and streamlit; never imported nor called by our code.
+
+## Deserialization of files (step 21)
+
+A finding no scanner made. Rebuilding Python objects from a pickle-based file (joblib, pickle, torch, MLflow pyfunc)
+runs code from that file if someone replaced it; bandit flags `pickle.load` but not `joblib.load`. Inventory in
+`reports/security/reachability.txt`, section 4.
+
+| Where | Decision |
+|---|---|
+| serving: the API's MLflow model | **Mitigated**: every file of the folder pinned by SHA-256, verified before loading; non-local URIs refused. |
+| offline: `joblib.load` of the 2B models (p2b_05, 07a, 12a, 13, 14a), `mlflow_model.load` from the local registry (p2a_08) | **Accepted**: files written by our own scripts on the same machine, under `data/` (never versioned, never downloaded or received). Whoever can replace them can also change the scripts. If these files ever cross a trust boundary (shared drive, artefact store, another team), pin them the same way (`write_manifest` / `verify` on the models folder). Review 2027-06-30. |
+
+## Secrets and configuration (gitleaks, trivy; step 21)
+
+Installed with winget (`Gitleaks.Gitleaks`, `AquaSecurity.Trivy`). The scan refuses trivy 0.69.4, the release
+published by the attacker on 19 March 2026 (GHSA-69fq-xp46-6x23). Results: `reports/security_scan.txt`, sections 3
+and 4. A gitleaks finding is never "accepted": a real secret is rotated (deleting it does not remove it from the
+history), a checked false positive goes in `.gitleaksignore` by fingerprint. trivy findings are triaged in the
+`config` section of the triage file; LOW findings are listed without failing the CI.
