@@ -8,10 +8,12 @@ SBOM (CycloneDX): 191 components -> reports/security/sbom.cdx.json
 bandit: 15 findings (medium+)
 
 === 3. Secrets in the git history (gitleaks) ==================================
-gitleaks not installed: skipped
+8.30.1
+gitleaks: 0 potential secret(s) (values redacted; findings whose fingerprint is in .gitleaksignore are already left out by gitleaks)
 
 === 4. Container and CI configuration (trivy config) ==========================
-trivy not installed: skipped
+Version: 0.77.0
+trivy config: 0 failed check(s)
 
 === 5. Triage (configs/security_triage.json) ==================================
   lightgbm 4.7.0 CVE-2026-92786: ACCEPTED (mitigate, review by 2027-03-31); fixed in: no fix yet

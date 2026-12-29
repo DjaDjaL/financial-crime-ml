@@ -1,0 +1,30 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.77.0"
+  },
+  "ReportID": "01a2bf48-2acd-77eb-bdd4-e3703260842b",
+  "CreatedAt": "2026-12-29T01:51:47.5335191+01:00",
+  "ArtifactID": "sha256:157323dcebecc16bb3fcf1261b94780f5d692b9d0684bd4f4c0750de8cb63830",
+  "ArtifactName": ".",
+  "ArtifactType": "repository",
+  "Metadata": {
+    "RepoURL": "https://github.com/DjaDjaL/financial-crime-ml.git",
+    "Branch": "main",
+    "Commit": "8cddd8c48ca87bb892ca6a953198b4418f1d970f",
+    "CommitMsg": "2C step 21: ast-based reachability, deserialization inventory, gitleaks and trivy triaged, README security section",
+    "Author": "Djalil Lekouara \u003cd.lekouara@gmail.com\u003e",
+    "Committer": "Djalil Lekouara \u003cd.lekouara@gmail.com\u003e"
+  },
+  "Results": [
+    {
+      "Target": "Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 27,
+        "Failures": 0
+      }
+    }
+  ]
+}
